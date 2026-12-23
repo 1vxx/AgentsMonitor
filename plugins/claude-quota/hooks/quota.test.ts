@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import type { QuotaAccount, QuotaSnapshot } from '../types'
 import { due } from './alerts.ts'
-import { freest, leftOf, levelOf, ranked, tightest } from './quota.ts'
+import { freest, leftOf, levelOf, ranked, roomiest, tightest } from './quota.ts'
 import { parse, rootOf } from './source.ts'
 import { words } from './words.ts'
 
@@ -51,6 +51,32 @@ test('a window past its reset no longer counts', () => {
 test('no account is called free when all are nearly used up, or when there is one', () => {
   expect(freest([account('a', 85, 10), account('b', 90, 10)], NOW)).toBeUndefined()
   expect(freest([account('a', 5, 10)], NOW)).toBeUndefined()
+})
+
+test('room counts the plan: a little of a large one is more than all of a small one', () => {
+  const pro = account('pro', 0, 10, { plan: 'Pro' })
+  const max = account('max', 70, 10, { plan: 'Max' })
+  const ultra = account('ultra', 85, 10, { plan: 'Ultra' })
+  const order = (...list: QuotaAccount[]) => roomiest(list, NOW)?.id
+  expect(order(pro, max)).toBe('max')
+  expect(order(pro, max, ultra)).toBe('ultra')
+  // The limit that runs out first decides, however much the other has
+  expect(order(pro, account('spent', 0, 100, { plan: 'Ultra' }))).toBe('pro')
+  // Same plan: the numbers alone. No plan: as Pro
+  expect(order(account('a', 50, 0), account('b', 40, 0))).toBe('b')
+  expect(order(account('unknown', null, null, { plan: 'Ultra' }), pro)).toBe('pro')
+  expect(order(account('unknown', null, null))).toBeUndefined()
+  expect(freest([pro, ultra], NOW)?.id).toBe('ultra')
+})
+
+test('the plan comes from the rate limit first, which alone tells Ultra from Max', () => {
+  const plan = (slot: object) => parse(reply([FIRST]), slots({ id: 'vm-01', platform: 'anthropic', ...slot }))?.[0]?.plan
+  expect(plan({ rate_limit_tier: 'default_claude_max_20x', subscription_type: 'max', account_tier: 'max' })).toBe('Ultra')
+  expect(plan({ rate_limit_tier: 'default_claude_max_5x', account_tier: 'max' })).toBe('Max')
+  expect(plan({ rate_limit_tier: null, subscription_type: 'max', account_tier: 'pro' })).toBe('Max')
+  expect(plan({ rate_limit_tier: 'default_claude_ai', account_tier: 'pro' })).toBe('Pro')
+  expect(plan({ account_tier: 'ultra' })).toBe('Ultra')
+  expect(plan({ account_tier: 'none' })).toBeNull()
 })
 
 const RESET = Date.UTC(2030, 0, 7)

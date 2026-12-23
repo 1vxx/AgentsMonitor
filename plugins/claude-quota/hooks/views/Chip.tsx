@@ -1,7 +1,7 @@
 import type { RenderElement } from 'claude-code'
 
 import type { QuotaView } from '../../types'
-import { isCurrent, leftOf, ranked } from '../quota.ts'
+import { isCurrent, leftOf, roomiest } from '../quota.ts'
 import { words } from '../words.ts'
 import { inkOf } from './parts.tsx'
 import type { Kit } from './parts.tsx'
@@ -13,12 +13,12 @@ const NAME_MOST = 7
 const GAP = '\u00a0\u00a0'
 
 /**
- * The button under the message box: what is left of both limits, for the account closest to one. It opens the pane.
+ * The button under the message box: what is left of both limits, for the account with the most room. It opens the pane.
  * Inked like the model name beside it, the values bright and the rest dim; the app sets the button's own look.
  */
 export const chip = ({ Text, Button }: Kit, { snapshot, now }: QuotaView, onOpen: () => Promise<unknown>): RenderElement => {
-  const accounts = snapshot === null ? [] : ranked(snapshot.accounts, now)
-  const [first] = accounts
+  const accounts = snapshot?.accounts ?? []
+  const first = roomiest(accounts, now) ?? accounts[0]
   const fault = snapshot?.fault ?? null
   if (first === undefined) {
     const label = fault === null ? words.short : words.fault[fault].short

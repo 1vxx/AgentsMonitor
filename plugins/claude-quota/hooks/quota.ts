@@ -35,13 +35,23 @@ export const ranked = (accounts: readonly QuotaAccount[], now: number): QuotaAcc
       a.name.localeCompare(b.name),
   )
 
-/** The account with the most room, when there is a choice and it has room worth naming. */
+// How much a plan's limits hold, Pro being 1. A plan that isn't known counts as Pro.
+const SIZE: Record<string, number> = { Pro: 1, Max: 5, Ultra: 20 }
+
+/** What an account can still be used for, in Pro limits: its tightest limit decides, at the size of its plan. */
+export const roomOf = (account: QuotaAccount, now: number): number | undefined => {
+  const top = tightest(account, now)
+  return top && ((100 - top.percent) / 100) * (SIZE[account.plan ?? ''] ?? 1)
+}
+
+/** The account with the most room, or none when nothing is known of any. */
+export const roomiest = (accounts: readonly QuotaAccount[], now: number): QuotaAccount | undefined =>
+  accounts
+    .filter(account => roomOf(account, now) !== undefined)
+    .sort((a, b) => (roomOf(b, now) ?? 0) - (roomOf(a, now) ?? 0) || a.name.localeCompare(b.name))[0]
+
+/** The same, when there is a choice and not every account is nearly used up. */
 export const freest = (accounts: readonly QuotaAccount[], now: number): QuotaAccount | undefined => {
-  const known = accounts.flatMap(account => {
-    const top = tightest(account, now)
-    return top ? [{ account, percent: top.percent }] : []
-  })
-  if (known.length < 2) return undefined
-  const best = known.reduce((low, one) => (one.percent < low.percent ? one : low))
-  return best.percent < WARN ? best.account : undefined
+  const known = accounts.flatMap(account => tightest(account, now) ?? [])
+  return known.length > 1 && known.some(window => window.percent < WARN) ? roomiest(accounts, now) : undefined
 }

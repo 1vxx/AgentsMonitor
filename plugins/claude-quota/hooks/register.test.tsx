@@ -211,18 +211,18 @@ test('the button says when reading fails, before and after the first numbers', C
   expect(await text()).toBe(`Limits: error`)
   seen.reply = { status: 200, text: answer(20) }
   await clock.advance(60_000)
-  expect(await text()).toBe(`alpha 5h 80%${GAP}7d –`)
+  expect(await text()).toBe(`beta 5h 90%${GAP}7d –`)
   seen.reply = { status: 500, text: '' }
   await clock.advance(60_000)
-  expect(await text()).toBe(`! alpha 5h 80%${GAP}7d –`)
+  expect(await text()).toBe(`! beta 5h 90%${GAP}7d –`)
 })
 
-test('with several accounts the button names the account too', CONNECTED, async ($, on) => {
+test('with several accounts the button names the one with the most room', CONNECTED, async ($, on) => {
   const { clock } = engine(on)
   await $.session.start(START)
   await clock.settle()
   const ui = await $.ui.mount({ ...footer, surface: 'desktop' })
-  expect((await ui.find({ key: 'open' }))?.text).toBe(`alpha 5h 80%${GAP}7d –`)
+  expect((await ui.find({ key: 'open' }))?.text).toBe(`beta 5h 90%${GAP}7d –`)
   await ui.unmount()
 })
 

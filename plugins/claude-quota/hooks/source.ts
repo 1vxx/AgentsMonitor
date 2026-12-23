@@ -43,10 +43,22 @@ const windowOf = (kind: string, share: unknown, reset: unknown): QuotaWindow => 
   resetsAt: time(reset),
 })
 
-/** `max` is Max; `none` is a slot that isn't signed in. */
-const planOf = (tier: unknown): string | null => {
-  const name = text(tier)
-  return name === null || name === 'none' ? null : name.charAt(0).toUpperCase() + name.slice(1)
+const PLANS: [RegExp, string][] = [
+  [/20x|ultra/, 'Ultra'],
+  [/(?:^|_)(?:5x|max)(?:_|$)/, 'Max'],
+  [/(?:^|_)pro(?:_|$)/, 'Pro'],
+  [/(?:^|_)team(?:_|$)/, 'Team'],
+  [/(?:^|_)enterprise(?:_|$)/, 'Enterprise'],
+]
+
+/** The plan by the first of these names that tells. Only the rate limit's, given first, tells Ultra (Max 20x) from Max. */
+const planOf = (...names: unknown[]): string | null => {
+  for (const name of names) {
+    const plain = text(name)?.toLowerCase().replace(/[- ]/g, '_') ?? ''
+    const plan = PLANS.find(([pattern]) => pattern.test(plain))?.[1]
+    if (plan !== undefined) return plan
+  }
+  return null
 }
 
 const listIn = (body: unknown, name: string): Fields[] | null => {
@@ -76,7 +88,7 @@ export const parse = (usage: unknown, slots: unknown): QuotaAccount[] | null => 
         id: [accountId, slotId].filter(part => part !== null).join('/') || name,
         name,
         slotId,
-        plan: planOf(slot?.account_tier ?? row.account_tier),
+        plan: planOf(slot?.rate_limit_tier, slot?.subscription_type, slot?.account_tier ?? row.account_tier),
         windows: [
           windowOf('five_hour', row.utilization_5h, row.reset_5h),
           windowOf('seven_day', row.utilization_7d, row.reset_7d),

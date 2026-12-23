@@ -14,7 +14,7 @@ claude plugin marketplace add /path/to/AgentsMonitor
 claude plugin install agentsmon-quota@agentsmon
 ```
 
-In every Claude Desktop session started afterwards, a small button under the message box shows what is left of both limits, such as `5h 80% 7d 37%`. A number turns yellow with 20% left and red with 5%. With several accounts it is the one closest to a limit, by name. Click it to open the pane.
+In every Claude Desktop session started afterwards, a small button under the message box shows what is left of both limits, such as `5h 80% 7d 37%`. A number turns yellow with 20% left and red with 5%. With several accounts it is the one with the most room, by name. Click it to open the pane.
 
 The commands work in a terminal as well:
 
@@ -25,6 +25,7 @@ The commands work in a terminal as well:
 
 With one account the pane is given over to it, a card for each limit; with several, each account gets a card.
 
+- **Most room.** Accounts are compared by what they can still be used for, not by percent alone: what is left of the limit that runs out first, times 1 for Pro, 5 for Max and 20 for Ultra (Max 20x). So 15% of an Ultra account is more than all of a Pro one. A plan that isn't known counts as Pro. The factors are the plans' names (Max 5x, Max 20x); the server doesn't give exact sizes, and the weekly limits may differ by others.
 - **Refresh.** The server is asked once a minute while a session is open on screen. All open sessions share one reading. **Refresh** asks at once. The numbers are as fresh as the server's own: VM2API updates an account's limits from the replies to its requests, so an account nobody uses through it can stay on older ones.
 - **Alerts.** A toast says how much is left when 80% of a limit is used and again at 95%, once per window across all sessions, and names the account with the most room.
 - **Failures.** The button and the pane say what went wrong, and the pane what to do about it. Numbers read before stay, with their age, and the button puts a `!` before them.
@@ -55,7 +56,7 @@ Two `GET` requests, written against VM2API v2.0.253:
 | Request | Used for |
 | --- | --- |
 | `/api/panel/usage` | Each account's address, its share used of the five-hour and seven-day limits, and when they reset. **Refresh** adds `?refresh=1`, which skips the server's own short-lived copy |
-| `/api/panel/vms` | Leaving out accounts of other platforms, and the tier (`Pro`, `Max`) |
+| `/api/panel/vms` | Leaving out accounts of other platforms, and the plan (`Pro`, `Max`, or `Ultra` for Max 20x) |
 
 - An account is named by its email, else its slot, else its account id. Slots that share an email are told apart by slot.
 - A number the server doesn't have is shown as **Unknown**, never as 0%. A limit past its reset shows a dash until new numbers arrive.
