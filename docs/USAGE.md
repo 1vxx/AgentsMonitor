@@ -47,6 +47,16 @@ Installed from the marketplace, the plugin loads in every session, Claude Deskto
 
 To try it without installing, load it for one session with `claude --plugin-dir "$PWD/plugins/claude-code"`. Don't also load it through `CLAUDE_CODE_PLUGIN_DIRS` while it is installed: each session would report everything twice.
 
+### Account limits plugin (optional)
+
+`agentsmon-quota` shows the five-hour and seven-day limits of several Claude accounts in a pane beside the chat. It reads them from your VM2API server and works without the daemon:
+
+```bash
+claude plugin install agentsmon-quota@agentsmon
+```
+
+In Claude Desktop sessions started afterwards, a small button under the message box shows what is left of the five-hour and seven-day limits; click it, or type `/quota`, to open the pane. Until you set a server it says that none is set. The [plugin's page](../plugins/claude-quota/README.md#connect-your-server) says how to connect yours.
+
 ### Codex plugin
 
 After `codex plugin add`, restart Codex and trust the plugin's hooks with `/hooks` in the CLI or the hook review controls in the Codex app; Codex skips hooks that are not trusted. The hooks run the `agentsmon` binary, so it must be in `~/.cargo/bin`, `/opt/homebrew/bin`, `/usr/local/bin` or on Codex's `PATH` (or set `AGENTSMON_BIN`). See [plugins/codex](../plugins/codex/README.md).
@@ -97,6 +107,7 @@ Remove the service first, while `agentsmon` is still installed, then the binary 
 agentsmon service uninstall
 cargo uninstall agentsmon
 claude plugin uninstall agentsmon@agentsmon
+claude plugin uninstall agentsmon-quota@agentsmon   # if you installed it
 codex plugin remove agentsmon@agentsmon
 ```
 
@@ -144,6 +155,13 @@ The Claude Code plugin's options are set in `/plugin`:
 | --- | --- | --- |
 | `detail` | `preview` | `preview` sends the start of prompts and answers and what each tool works on; `none` sends statuses and numbers only |
 | `socket` | `$AGENTSMON_SOCKET` or `~/.agentsmon/agentsmon.sock` | The daemon's Unix socket |
+
+The options of the account limits plugin, `agentsmon-quota`:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `url` | empty | Root address of your VM2API server |
+| `key` | empty | The server's Master Key, kept in Claude Code's secure storage |
 
 ## Dashboard
 

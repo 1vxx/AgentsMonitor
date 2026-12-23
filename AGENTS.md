@@ -10,7 +10,7 @@ AgentsMonitor watches Claude Code and Codex sessions. A small Rust daemon keeps 
 | --- | --- |
 | `crates/agentsmon` | The daemon, hook forwarder and CLI |
 | `crates/agentsmon-protocol` | Wire types shared with everything else |
-| `plugins/` | The Claude Code and Codex integrations |
+| `plugins/` | The Claude Code and Codex integrations, and `claude-quota`, a pane for several accounts' limits |
 | `devices/core/` | Portable C++17 shared by every theme and board |
 | `devices/themes/<name>/` | One folder per display theme. Start from `devices/tools/new_theme.sh` |
 | `devices/boards/<board>/` | Drivers, the only hardware-specific code |
@@ -25,6 +25,7 @@ AgentsMonitor watches Claude Code and Codex sessions. A small Rust daemon keeps 
 | --- | --- |
 | Rust | `cargo test` and `cargo clippy --all-targets` |
 | Claude Code plugin | `claude plugin validate plugins/claude-code` and `claude plugin test plugins/claude-code` |
+| Account limits plugin | `claude plugin validate plugins/claude-quota` and `claude plugin test plugins/claude-quota` |
 | Dashboard | `pnpm --dir web typecheck` |
 | Device code | `devices/sim/build.sh`, then `node devices/sim/snap.mjs check <theme>` for each theme you touched |
 | Something that must not change the display | `snap.mjs record` before and after, then `snap.mjs compare` |

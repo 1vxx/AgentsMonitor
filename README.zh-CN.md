@@ -206,7 +206,7 @@ pnpm --dir web install && pnpm --dir web dev    # 需要 Node.js 20.19+ 和 pnpm
 | 🧭 [使用指南](docs/USAGE.zh-CN.md) | 命令行、配置、演示模式、仪表盘、token 统计、数据保留、隐私、故障排查 |
 | 🏗️ [架构](docs/ARCHITECTURE.md)（英文） | 守护进程内部如何工作，以及如何接入其他 Agent |
 | 🔌 [协议与 API](docs/PROTOCOL.md)（英文） | 事件、REST 接口和 WebSocket 消息，用来做你自己的显示设备 |
-| 🧩 插件（英文） | [Claude Code](plugins/claude-code/README.md) · [Codex](plugins/codex/README.md) |
+| 🧩 插件（英文） | [Claude Code](plugins/claude-code/README.md) · [Codex](plugins/codex/README.md) · [多账号额度](plugins/claude-quota/README.md) |
 
 ## 🗂️ 仓库结构
 
@@ -215,7 +215,7 @@ pnpm --dir web install && pnpm --dir web dev    # 需要 Node.js 20.19+ 和 pnpm
 | `devices/` | 显示设备：共享核心、主题、开发板，以及浏览器预览 |
 | `crates/agentsmon` | 守护进程、钩子转发器和命令行工具，同一个可执行文件 |
 | `crates/agentsmon-protocol` | 传输用的数据类型：事件、会话、配额、汇总、WebSocket 消息 |
-| `plugins/` | Claude Code 插件（钩子模块）和 Codex 插件（命令钩子） |
+| `plugins/` | Claude Code 插件（钩子模块）、Codex 插件（命令钩子），以及显示多个 Claude 账号额度的面板 |
 | `web/` | Web 仪表盘（React、Vite），只在需要时启动 |
 | `scripts/` | `demo.py`：让守护进程跑在虚构的会话上 |
 | `docs/` | 指南和参考文档 |

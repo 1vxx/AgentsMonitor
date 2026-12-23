@@ -206,7 +206,7 @@ Each agent reports what it does through a plugin, and the daemon reads the agent
 | 🧭 [Usage guide](docs/USAGE.md) | CLI, configuration, demo mode, the dashboard, token counting, retention, privacy, troubleshooting |
 | 🏗️ [Architecture](docs/ARCHITECTURE.md) | How the daemon works inside, and how to add another agent |
 | 🔌 [Protocol and API](docs/PROTOCOL.md) | Events, REST routes and WebSocket messages, for building your own display |
-| 🧩 Plugins | [Claude Code](plugins/claude-code/README.md) · [Codex](plugins/codex/README.md) |
+| 🧩 Plugins | [Claude Code](plugins/claude-code/README.md) · [Codex](plugins/codex/README.md) · [Account limits](plugins/claude-quota/README.md) |
 
 ## 🗂️ Repository
 
@@ -215,7 +215,7 @@ Each agent reports what it does through a plugin, and the daemon reads the agent
 | `devices/` | The display: shared core, themes, boards, and the browser preview |
 | `crates/agentsmon` | The daemon, hook forwarder and CLI, in one binary |
 | `crates/agentsmon-protocol` | Wire types: events, sessions, quotas, summaries, WebSocket messages |
-| `plugins/` | The Claude Code plugin (a hooks module) and the Codex plugin (command hooks) |
+| `plugins/` | The Claude Code plugin (a hooks module), the Codex plugin (command hooks), and a pane for the limits of several Claude accounts |
 | `web/` | The web dashboard (React, Vite), started only when you want it |
 | `scripts/` | `demo.py`, the daemon on made-up sessions |
 | `docs/` | Guides and reference |

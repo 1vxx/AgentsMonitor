@@ -1,0 +1,23 @@
+{
+  "name": "agentsmon-quota",
+  "version": "0.4.3",
+  "description": "Shows the five-hour and seven-day limits of several Claude accounts in a pane beside the chat",
+  "author": { "name": "1v" },
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "VM2API address",
+      "description": "Root address of your VM2API server, such as https://vm2api.example.com",
+      "default": ""
+    },
+    "key": {
+      "type": "string",
+      "title": "VM2API Master Key",
+      "description": "The server's VM2API_API_KEY. It can manage the whole server, so it is kept in secure storage and sent only to the address above",
+      "sensitive": true,
+      "default": ""
+    }
+  }
+}

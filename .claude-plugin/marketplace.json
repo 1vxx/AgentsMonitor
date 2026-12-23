@@ -9,6 +9,11 @@
       "name": "agentsmon",
       "source": "./plugins/claude-code",
       "description": "Streams Claude Code session status, tools, usage and rate limits to the local agentsmon daemon"
+    },
+    {
+      "name": "agentsmon-quota",
+      "source": "./plugins/claude-quota",
+      "description": "Shows the five-hour and seven-day limits of several Claude accounts in a pane beside the chat"
     }
   ]
 }

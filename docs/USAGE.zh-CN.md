@@ -47,6 +47,16 @@ echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 
 想先试用而不安装，可以用 `claude --plugin-dir "$PWD/plugins/claude-code"` 只在单个会话里加载。不要在安装插件的同时又通过 `CLAUDE_CODE_PLUGIN_DIRS` 加载它，否则每个会话的所有数据都会上报两次。
 
+### 多账号额度插件（可选）
+
+`agentsmon-quota` 在聊天旁边的面板里显示多个 Claude 账号的 5 小时和 7 天额度。数据来自你的 VM2API 服务，不依赖守护进程：
+
+```bash
+claude plugin install agentsmon-quota@agentsmon
+```
+
+在之后新开的 Claude Desktop 会话里，输入框下方会有一个小按钮，同时显示 5 小时和 7 天的剩余额度；点它或输入 `/quota` 就能打开面板。没有设置服务地址时会提示尚未设置。连接方法见[插件说明](../plugins/claude-quota/README.md#connect-your-server)（英文）。
+
 ### Codex 插件
 
 `codex plugin add` 之后，重启 Codex，然后在 CLI 里用 `/hooks`，或在 Codex 应用的钩子审核界面里信任这个插件的钩子；Codex 会跳过未被信任的钩子。这些钩子会运行 `agentsmon` 程序，所以它必须在 `~/.cargo/bin`、`/opt/homebrew/bin`、`/usr/local/bin` 中，或者在 Codex 的 `PATH` 里（也可以设置 `AGENTSMON_BIN`）。详见 [plugins/codex](../plugins/codex/README.md)（英文）。
@@ -97,6 +107,7 @@ Claude Code 插件直接从克隆的目录读取，仪表盘在 `pnpm --dir web 
 agentsmon service uninstall
 cargo uninstall agentsmon
 claude plugin uninstall agentsmon@agentsmon
+claude plugin uninstall agentsmon-quota@agentsmon   # 装过才需要
 codex plugin remove agentsmon@agentsmon
 ```
 
@@ -144,6 +155,13 @@ Claude Code 插件的选项在 `/plugin` 里设置：
 | --- | --- | --- |
 | `detail` | `preview` | `preview` 会发送提示和回答的开头，以及每个工具处理的对象；`none` 只发送状态和数字 |
 | `socket` | `$AGENTSMON_SOCKET` 或 `~/.agentsmon/agentsmon.sock` | 守护进程的 Unix socket |
+
+多账号额度插件 `agentsmon-quota` 的选项：
+
+| 选项 | 默认值 | 含义 |
+| --- | --- | --- |
+| `url` | 空 | VM2API 服务的根地址 |
+| `key` | 空 | 该服务的 Master Key，保存在 Claude Code 的安全存储里 |
 
 ## 仪表盘
 

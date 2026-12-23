@@ -1,0 +1,186 @@
+import type { Color, Elements, RenderElement } from 'claude-code'
+
+import type { QuotaAccount, QuotaWindow } from '../../types'
+import { isCurrent, isOver, leftOf, levelOf, tightest } from '../quota.ts'
+import type { Level } from '../quota.ts'
+import { words } from '../words.ts'
+
+/** What every surface draws, so one tree serves them all. */
+export type Kit = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'> & { isTerminal: boolean }
+
+// Ink carries the numbers; color is kept for the ones that need attention
+const INK: Record<Level, Color> = { ok: 'text', warn: 'warning', critical: 'error' }
+
+export const inkOf = (percent: number): Color => INK[levelOf(percent)]
+
+/** Rounded down, so 100% is only said of a limit that is used up. */
+export const percentText = (percent: number): string => `${Math.floor(percent)}%`
+
+const bar = ({ Box, isTerminal }: Kit, percent: number, color: Color, height: number): RenderElement => {
+  const filled = percent > 0 ? Math.max(2, Math.round(percent)) : 0
+  if (isTerminal) {
+    return (
+      <Box width="100%" height={1} backgroundColor="userMessageBackground">
+        {filled > 0 && <Box width={`${filled}%`} height={1} backgroundColor={color} />}
+      </Box>
+    )
+  }
+  // Only a bordered Box has round ends, so the border takes the color of what it holds
+  return (
+    <Box
+      width="100%"
+      height={height}
+      padding={0}
+      borderStyle="round"
+      borderColor="promptBorderShimmer"
+      backgroundColor="promptBorderShimmer"
+      overflow="hidden"
+    >
+      {filled > 0 && (
+        <Box
+          width={`${filled}%`}
+          height="100%"
+          padding={0}
+          borderStyle="round"
+          borderColor={color}
+          backgroundColor={color}
+        />
+      )}
+    </Box>
+  )
+}
+
+/** A framed group; the terminal has no room to spare for frames. */
+export const card = ({ Box, isTerminal }: Kit, children: RenderElement): RenderElement =>
+  isTerminal ? (
+    <Box flexDirection="column">{children}</Box>
+  ) : (
+    <Box flexDirection="column" borderStyle="round" paddingX="lg" paddingY="lg">
+      {children}
+    </Box>
+  )
+
+/** One limit: its name, how much is used, a bar, and what is left until when. */
+export const limit = (
+  kit: Kit,
+  window: QuotaWindow,
+  { isLarge, now }: { isLarge: boolean; now: number },
+): RenderElement => {
+  const { Box, Text, isTerminal } = kit
+  const known = isCurrent(window, now) ? window.percent : undefined
+  const isPast = isOver(window, now)
+  const color = known === undefined ? 'inactive' : inkOf(known)
+  const name = words.limit(window.kind)
+  const value = (
+    <Box alignItems="flex-end" gap="xs" flexShrink={0}>
+      <Text size={isLarge ? 'title' : 'footnote'} weight="semibold" tabular color={color}>
+        {known !== undefined ? percentText(known) : isPast ? words.none : words.unknown}
+      </Text>
+      {isLarge && known !== undefined && (
+        <Text size="footnote" dimColor>
+          {words.used}
+        </Text>
+      )}
+    </Box>
+  )
+  const small = (text: string) => (
+    <Text size={isLarge ? 'footnote' : 'caption'} dimColor tabular wrap="truncate">
+      {text}
+    </Text>
+  )
+  const reset = isPast
+    ? words.isReset
+    : window.resetsAt === null
+      ? words.resetUnknown
+      : words.resetIn(window.resetsAt - now)
+  return (
+    <Box flexDirection="column" gap={isTerminal ? 0 : isLarge ? 'sm' : 'xs'}>
+      {isLarge ? (
+        <Box flexDirection="column" gap={isTerminal ? 0 : 'sm'}>
+          <Text dimColor wrap="truncate">
+            {name}
+          </Text>
+          {value}
+        </Box>
+      ) : (
+        <Box justifyContent="space-between" alignItems="center" gap="sm">
+          <Box flexShrink={1} minWidth={0}>
+            <Text size="footnote" wrap="truncate">
+              {name}
+            </Text>
+          </Box>
+          {value}
+        </Box>
+      )}
+      {bar(kit, known ?? 0, color, isLarge ? 0.45 : 0.3)}
+      <Box justifyContent="space-between" gap="sm">
+        {small(known === undefined ? '' : words.left(leftOf(known)))}
+        {small(reset)}
+      </Box>
+    </Box>
+  )
+}
+
+/** One account among several. */
+export const accountCard = (kit: Kit, account: QuotaAccount, isFreest: boolean, now: number): RenderElement => {
+  const { Box, Text, isTerminal } = kit
+  return card(
+    kit,
+    <Box flexDirection="column" gap={isTerminal ? 0 : 'md'}>
+      <Box justifyContent="space-between" alignItems="center" gap="sm">
+        <Box alignItems="center" gap="xs" flexShrink={1} minWidth={0}>
+          <Text size="heading" weight="semibold" wrap="truncate">
+            {account.name}
+          </Text>
+          {account.plan !== null && (
+            <Box flexShrink={0}>
+              <Text size="footnote" dimColor>
+                {account.plan}
+              </Text>
+            </Box>
+          )}
+        </Box>
+        {isFreest && (
+          <Box flexShrink={0}>
+            <Text size="caption" dimColor>
+              {words.freest}
+            </Text>
+          </Box>
+        )}
+      </Box>
+      {account.windows.map(window => limit(kit, window, { isLarge: false, now }))}
+    </Box>,
+  )
+}
+
+/** One account on one line: its name and the limit it will reach first. */
+export const accountLine = (kit: Kit, account: QuotaAccount, now: number): RenderElement => {
+  const { Box, Text } = kit
+  const top = tightest(account, now)
+  return (
+    <Box justifyContent="space-between" alignItems="center" gap="sm">
+      <Box flexShrink={1} minWidth={0}>
+        <Text size="footnote" wrap="truncate">
+          {account.name}
+        </Text>
+      </Box>
+      <Box alignItems="center" gap="xs" flexShrink={0}>
+        {top !== undefined && (
+          <Text size="caption" dimColor>
+            {words.window(top.kind)}
+          </Text>
+        )}
+        <Box width={5} justifyContent="flex-end">
+          <Text
+            size="footnote"
+            weight="medium"
+            tabular
+            color={top === undefined ? 'inactive' : inkOf(top.percent)}
+          >
+            {top === undefined ? words.none : percentText(top.percent)}
+          </Text>
+        </Box>
+      </Box>
+    </Box>
+  )
+}

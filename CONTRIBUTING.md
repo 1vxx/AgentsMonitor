@@ -42,6 +42,7 @@ Run the checks for what you changed:
 | --- | --- |
 | Rust (`crates/`) | `cargo test` and `cargo clippy --all-targets` |
 | Claude Code plugin | `claude plugin validate plugins/claude-code` and `claude plugin test plugins/claude-code` |
+| Account limits plugin | `claude plugin validate plugins/claude-quota` and `claude plugin test plugins/claude-quota` |
 | Dashboard (`web/`) | `pnpm --dir web typecheck` |
 | Device code (`devices/`) | `devices/sim/build.sh` (every theme), then `node devices/sim/snap.mjs check <theme>` for each theme you touched, plus the board's `build.sh` if you have the toolchain |
 | A change that shouldn't alter the display | `snap.mjs record` before and after, then `snap.mjs compare` (see [Test it](devices/themes/README.md#-test-it)) |
