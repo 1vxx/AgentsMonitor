@@ -25,7 +25,7 @@ There are commands too:
 | `/quota` | The pane: every account with its limits, the one closest to a limit first |
 | `/quota mini` | The pane in its small form, where the app shows one |
 
-With one account the pane is given over to it, a card for each limit; with several, each account gets a card.
+With one account the pane is given over to it, with a large dial for each limit: the lit ticks are what is used, each 2% of the limit. With several, each account has a row of small dials. A dial turns yellow at 80% used and red at 95%.
 
 - **Most room.** Accounts are compared by what they can still be used for, not by percent alone: what is left of the limit that runs out first, times 1 for Pro, 5 for Max and 20 for Ultra (Max 20x). So 15% of an Ultra account is more than all of a Pro one. A plan that isn't known counts as Pro. The factors are the plans' names (Max 5x, Max 20x); the server doesn't give exact sizes, and the weekly limits may differ by others.
 - **Refresh.** The server is asked once a minute while a session is open on screen. All open sessions share one reading. **Refresh** asks at once. The numbers are as fresh as the server's own: VM2API updates an account's limits from the replies to its requests, so an account nobody uses through it can stay on older ones.

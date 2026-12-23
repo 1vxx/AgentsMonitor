@@ -252,10 +252,16 @@ test('one account heads the pane by name, several are counted', CONNECTED, async
   await ui.press({ key: 'refresh' })
   expect(await ui.find({ type: 'Text', text: /accounts$/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /^alpha@example.com$/ })).toBeDefined()
-  for (const text of [/^Max · /, /^5-hour limit$/, /^80% left$/, /^Resets in 2h$/, /^Unknown$/]) {
+  for (const text of [/^Max$/, /^Updated just now$/, /^5-hour limit$/, /^80% left$/, /^Resets in 2h$/, /^Unknown$/]) {
     expect(await ui.find({ type: 'Text', text })).toBeDefined()
   }
+  const drawn = await ui.find({ type: 'Svg' })
+  expect(drawn?.props).toMatchObject({ alt: '5-hour limit: 20% used' })
   await ui.unmount()
+  // Without pictures the same numbers are in the text
+  const plain = await $.ui.mount({ ...pane('dock'), surface: 'terminal' })
+  for (const text of [/^20%$/, /^80% left$/]) expect(await plain.find({ type: 'Text', text })).toBeDefined()
+  await plain.unmount()
 })
 
 test('/quota says so where no pane can be shown', async ($, on) => {

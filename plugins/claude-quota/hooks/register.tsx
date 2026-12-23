@@ -85,7 +85,9 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button } = $.ui.resolve(e)
-    const kit = { Box, Text, Button, isTerminal: e.surface === 'terminal' }
+    // Only the desktop app is known to draw a picture in the text's own color
+    const Svg = e.surface === 'desktop' ? $.ui.resolve(e).Svg : undefined
+    const kit = { Box, Text, Button, Svg, isTerminal: e.surface === 'terminal' }
     const current = await read($, view)
     if (e.props.placement === 'widget') return widget(kit, current)
     return panel(kit, {

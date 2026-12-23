@@ -4,6 +4,7 @@ import type { QuotaAccount, QuotaSnapshot } from '../types'
 import { due } from './alerts.ts'
 import { freest, leftOf, levelOf, ranked, roomiest, tightest } from './quota.ts'
 import { parse, rootOf } from './source.ts'
+import { dial, litOf } from './views/dial.ts'
 import { words } from './words.ts'
 
 const NOW = Date.UTC(2026, 0, 10, 12)
@@ -181,4 +182,12 @@ test('spans read in the largest units', () => {
   expect(words.resetIn(2 * HOUR + 5 * 60_000)).toBe('Resets in 2h 5m')
   expect(['five_hour', 'seven_day_opus', 'extra_usage'].map(words.limit)).toEqual(['5-hour limit', '7-day limit · Opus', 'Extra usage'])
   expect(['five_hour', 'seven_day_opus', 'extra_usage'].map(words.window)).toEqual(['5h', '7d Opus', 'Extra usage'])
+})
+
+test('a dial never looks empty once used, nor full while something is left', () => {
+  expect([0, 0.4, 5, 50, 99.6, 100].map(percent => litOf(percent, 50))).toEqual([0, 1, 3, 25, 49, 50])
+  expect(dial(undefined)).not.toMatch(/stroke="currentColor"\/>/)
+  expect(dial(50)).toMatch(/stroke="currentColor"\/>/)
+  expect(dial(85)).toMatch(/#c98a1b/)
+  expect(dial(97)).toMatch(/#d9534a/)
 })

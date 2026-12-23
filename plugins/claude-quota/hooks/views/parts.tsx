@@ -4,9 +4,11 @@ import type { QuotaAccount, QuotaWindow } from '../../types'
 import { isCurrent, isOver, leftOf, levelOf, tightest } from '../quota.ts'
 import type { Level } from '../quota.ts'
 import { words } from '../words.ts'
+import { dial } from './dial.ts'
 
-/** What every surface draws, so one tree serves them all. */
-export type Kit = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'> & { isTerminal: boolean }
+/** What every surface draws, so one tree serves them all. With `Svg`, limits are dials instead of bars. */
+export type Kit = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'> &
+  Partial<Pick<Elements['desktop'], 'Svg'>> & { isTerminal: boolean }
 
 // Ink carries the numbers; color is kept for the ones that need attention
 const INK: Record<Level, Color> = { ok: 'text', warn: 'warning', critical: 'error' }
@@ -121,24 +123,114 @@ export const limit = (
   )
 }
 
+/** What a dial has beside or under it: how much is left, and when there is more. */
+const notesOf = (window: QuotaWindow, now: number): string[] => {
+  if (isOver(window, now)) return [words.isReset]
+  const known = isCurrent(window, now) ? words.left(leftOf(window.percent)) : words.unknown
+  return window.resetsAt === null ? [known] : [known, words.resetIn(window.resetsAt - now)]
+}
+
+const altOf = (window: QuotaWindow, known: number | undefined): string =>
+  `${words.limit(window.kind)}: ${known === undefined ? words.unknown : `${percentText(known)} ${words.used}`}`
+
+/** One account's limits as large dials, two to a row. */
+export const dials = (
+  { Box, Text }: Kit,
+  Svg: NonNullable<Kit['Svg']>,
+  windows: readonly QuotaWindow[],
+  { size, now }: { size: number; now: number },
+): RenderElement => (
+  <Box flexWrap="wrap" rowGap="xl">
+    {windows.map(window => {
+      const known = isCurrent(window, now) ? window.percent : undefined
+      const label =
+        known === undefined
+          ? { value: words.none, unit: '', note: '' }
+          : { value: String(Math.floor(known)), unit: '%', note: words.used }
+      return (
+        <Box
+          width={windows.length > 1 ? '50%' : '100%'}
+          flexDirection="column"
+          alignItems="center"
+          gap="md"
+          paddingX="sm"
+        >
+          <Svg source={dial(known, label)} alt={altOf(window, known)} width={size} />
+          <Box flexDirection="column" alignItems="center" width="100%">
+            <Text weight="medium" wrap="truncate">
+              {words.limit(window.kind)}
+            </Text>
+            {notesOf(window, now).map(note => (
+              <Text size="footnote" dimColor tabular wrap="truncate">
+                {note}
+              </Text>
+            ))}
+          </Box>
+        </Box>
+      )
+    })}
+  </Box>
+)
+
+/** A limit in a list: a small dial with its numbers beside it. */
+const smallDial = ({ Box, Text }: Kit, Svg: NonNullable<Kit['Svg']>, window: QuotaWindow, now: number): RenderElement => {
+  const known = isCurrent(window, now) ? window.percent : undefined
+  const notes = notesOf(window, now)
+  return (
+    <Box width="50%" alignItems="center" gap="sm">
+      <Box flexShrink={0}>
+        <Svg source={dial(known)} alt={altOf(window, known)} width={44} />
+      </Box>
+      <Box flexDirection="column" flexShrink={1} minWidth={0}>
+        <Box alignItems="flex-end" gap="xs">
+          <Text weight="semibold" tabular color={known === undefined ? 'inactive' : inkOf(known)}>
+            {known === undefined ? words.none : percentText(known)}
+          </Text>
+          {known !== undefined && (
+            <Text size="caption" dimColor>
+              {words.used}
+            </Text>
+          )}
+        </Box>
+        <Text size="caption" wrap="truncate">
+          {words.limit(window.kind)}
+        </Text>
+        <Text size="caption" dimColor tabular wrap="truncate">
+          {notes[notes.length - 1]}
+        </Text>
+      </Box>
+    </Box>
+  )
+}
+
+/** The plan beside a name. */
+export const planTag = ({ Box, Text, isTerminal }: Kit, plan: string): RenderElement =>
+  isTerminal ? (
+    <Text dimColor>{plan}</Text>
+  ) : (
+    <Box flexShrink={0} borderStyle="round" paddingX="sm" paddingY={0}>
+      <Text size="caption" weight="medium" color="inactive">
+        {plan}
+      </Text>
+    </Box>
+  )
+
+/** A hairline; the terminal gets by on the space between. */
+export const rule = ({ Box }: Kit): RenderElement => (
+  <Box width="100%" height={0.05} flexShrink={0} backgroundColor="promptBorderShimmer" />
+)
+
 /** One account among several. */
 export const accountCard = (kit: Kit, account: QuotaAccount, isFreest: boolean, now: number): RenderElement => {
-  const { Box, Text, isTerminal } = kit
-  return card(
-    kit,
+  const { Box, Text, Svg, isTerminal } = kit
+  const body = (
     <Box flexDirection="column" gap={isTerminal ? 0 : 'md'}>
       <Box justifyContent="space-between" alignItems="center" gap="sm">
-        <Box alignItems="center" gap="xs" flexShrink={1} minWidth={0}>
+        <Box alignItems="center" gap="sm" flexShrink={1} minWidth={0}>
           <Text size="heading" weight="semibold" wrap="truncate">
             {account.name}
           </Text>
-          {account.plan !== null && (
-            <Box flexShrink={0}>
-              <Text size="footnote" dimColor>
-                {account.plan}
-              </Text>
-            </Box>
-          )}
+          {account.plan !== null && planTag(kit, account.plan)}
         </Box>
         {isFreest && (
           <Box flexShrink={0}>
@@ -148,8 +240,21 @@ export const accountCard = (kit: Kit, account: QuotaAccount, isFreest: boolean, 
           </Box>
         )}
       </Box>
-      {account.windows.map(window => limit(kit, window, { isLarge: false, now }))}
-    </Box>,
+      {Svg !== undefined ? (
+        <Box flexWrap="wrap" rowGap="md">
+          {account.windows.map(window => smallDial(kit, Svg, window, now))}
+        </Box>
+      ) : (
+        account.windows.map(window => limit(kit, window, { isLarge: false, now }))
+      )}
+    </Box>
+  )
+  if (Svg === undefined) return card(kit, body)
+  return (
+    <Box flexDirection="column" gap="lg">
+      {rule(kit)}
+      {body}
+    </Box>
   )
 }
 

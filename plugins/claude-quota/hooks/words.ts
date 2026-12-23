@@ -45,7 +45,7 @@ export const words = {
   used: 'used',
   resetIn: (ms: number) => `Resets in ${spanLong(ms)}`,
   resetUnknown: 'Reset time unknown',
-  isReset: 'Reset, awaiting new numbers',
+  isReset: 'Awaiting new numbers',
   left: (percent: number) => `${percent}% left`,
   remaining: 'left',
   unknown: 'Unknown',
