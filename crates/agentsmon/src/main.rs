@@ -162,8 +162,13 @@ fn status(json: bool) -> Result<(), String> {
         snap.server.version, snap.summary.mood, snap.summary.counts.live
     );
     for q in &snap.quotas {
-        let windows: Vec<String> = q.windows.iter().map(|w| format!("{} {:.0}%", w.kind, w.percent_used)).collect();
-        println!("quota {}: {}", q.agent, windows.join(", "));
+        let mut parts: Vec<String> = q.windows.iter().map(|w| format!("{} {:.0}%", w.kind, w.percent_used)).collect();
+        if q.api {
+            parts.insert(0, "through an API".into());
+        }
+        if !parts.is_empty() {
+            println!("quota {}: {}", q.agent, parts.join(", "));
+        }
     }
     for s in snap.sessions.iter().filter(|s| !s.is_ended()) {
         let project = s.meta.project.clone().unwrap_or_else(|| s.session_id.clone());
@@ -288,7 +293,7 @@ async fn run(cfg: Config) -> Result<(), String> {
             readers = match tokio::task::spawn_blocking(move || {
                 let (mut transcripts, mut limits) = readers;
                 transcripts.pass(&hub);
-                limits.pass(&hub, transcripts.active_at);
+                limits.pass(&hub, transcripts.latest.account);
                 (transcripts, limits)
             })
             .await

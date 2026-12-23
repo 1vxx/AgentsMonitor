@@ -500,12 +500,17 @@ impl Session {
     }
 }
 
-/// An account's rate-limit windows for one agent product, as last reported.
+/// An account's rate-limit windows for one agent product, as last reported:
+/// the ones that count now, without those past their reset.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Quota {
     pub agent: String,
     pub windows: Vec<RateWindow>,
     pub updated_at: i64,
+    /// The agent is used through an API and not with a subscription, whose
+    /// windows are left out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub api: bool,
     /// The session whose response reported it, or `usage` when read from the
     /// agent's own record of the account's limits (Claude Code's `/usage`).
     #[serde(default, skip_serializing_if = "Option::is_none")]

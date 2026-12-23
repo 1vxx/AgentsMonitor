@@ -130,6 +130,7 @@ export const en = {
   'cover.offlineSub': 'Start a Claude Code session and it shows up here',
   'quota.label': 'Quota',
   'quota.none': 'No quota readings yet: subscription accounts report their 5-hour and 7-day limits once a session gets its first reply.',
+  'quota.api': 'Used through an API now: no subscription limits apply.',
   'quota.nearLimit': 'Near limit',
   'quota.high': 'High',
   'stat.live': 'Live sessions',

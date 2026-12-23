@@ -106,6 +106,7 @@ pub fn build<'a>(sessions: impl Iterator<Item = &'a Session>, quotas: &[Quota], 
             .collect(),
         quotas: quotas
             .iter()
+            .filter(|q| !q.windows.is_empty())
             .map(|q| QuotaBrief {
                 agent: q.agent.clone(),
                 windows: q.windows.iter().map(|w| (w.kind.clone(), w.percent_used)).collect(),

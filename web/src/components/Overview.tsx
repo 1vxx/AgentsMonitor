@@ -68,9 +68,11 @@ const stamp = (now: number) => {
 
 /** Each account's rate-limit windows as dials, beside the cover line. */
 const QuotaDials = ({ now }: { now: number }) => {
-  const quotas = useLive(s => s.quotas)
+  const all = useLive(s => s.quotas)
   useT()
-  if (quotas.size === 0) {
+  // An account whose windows have all reset has nothing to say until it is used
+  const quotas = [...all.values()].filter(q => q.windows.length > 0 || q.api)
+  if (quotas.length === 0) {
     return (
       <motion.div className="cover-quota cover-quota-empty" {...rise(2)}>
         <span className="kicker">Quota</span>
@@ -80,12 +82,13 @@ const QuotaDials = ({ now }: { now: number }) => {
   }
   return (
     <div className="cover-quota" aria-label={t('quota.label')}>
-      {[...quotas.values()].map((q, i) => (
+      {quotas.map((q, i) => (
         <motion.div className="dial-group" key={q.agent} {...rise(i + 2)}>
           <div className="dial-group-head">
             <span className="kicker">Quota</span>
             <AgentBadge agent={q.agent} full />
           </div>
+          {q.api && q.windows.length === 0 && <p className="dial-group-note">{t('quota.api')}</p>}
           <div className="dials">
             {q.windows.map(w => {
               const tone = fillTone(w.percent_used)

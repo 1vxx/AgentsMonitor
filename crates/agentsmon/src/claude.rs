@@ -120,8 +120,37 @@ pub struct Harvest {
     pub usage: Vec<UsageRecord>,
     /// How far each file read is now counted, and its head.
     pub cursors: Vec<(String, u64, Option<String>)>,
-    /// A transcript read before grew: Claude Code is at work.
-    pub grew: bool,
+    pub latest: Latest,
+}
+
+/// When the latest request of each kind was made: on the account, whose limits
+/// it uses, or through an API, which has none of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Latest {
+    pub account: Option<i64>,
+    pub api: Option<i64>,
+}
+
+impl Latest {
+    fn note(&mut self, ts: i64, api: bool) {
+        let at = if api { &mut self.api } else { &mut self.account };
+        *at = (*at).max(Some(ts));
+    }
+
+    fn merge(&mut self, other: Latest) {
+        self.account = self.account.max(other.account);
+        self.api = self.api.max(other.api);
+    }
+
+    /// Whether Claude Code is used through an API now: with both in use, the
+    /// account counts until it has rested for a while. `None` before either.
+    fn on_api(&self) -> Option<bool> {
+        match (self.api, self.account) {
+            (None, None) => None,
+            (Some(api), Some(account)) => Some(api - account > ACCOUNT_RESTS_MS),
+            (api, _) => Some(api.is_some()),
+        }
+    }
 }
 
 pub struct Transcripts {
@@ -131,8 +160,8 @@ pub struct Transcripts {
     /// From the store, at the first pass.
     counted: Option<HashMap<String, (u64, Option<Head>)>>,
     passes: u32,
-    /// When a transcript last grew while the daemon watched.
-    pub active_at: Option<i64>,
+    /// The latest requests read in this process.
+    pub latest: Latest,
 }
 
 impl Transcripts {
@@ -141,7 +170,7 @@ impl Transcripts {
     }
 
     pub fn at(root: PathBuf) -> Transcripts {
-        Transcripts { root, dirs: Dirs::default(), files: HashMap::new(), counted: None, passes: 0, active_at: None }
+        Transcripts { root, dirs: Dirs::default(), files: HashMap::new(), counted: None, passes: 0, latest: Latest::default() }
     }
 
     /// Reads what the transcripts gained and hands the requests to the hub.
@@ -163,8 +192,11 @@ impl Transcripts {
             }
         }
         let mut harvest = self.scan();
-        if harvest.grew {
-            self.active_at = Some(now_ms());
+        if harvest.latest != Latest::default() {
+            self.latest.merge(harvest.latest);
+            if let Some(api) = self.latest.on_api() {
+                hub.set_api(agents::CLAUDE_CODE, api);
+            }
         }
         if !harvest.usage.is_empty() {
             // What the ledger holds already: the first lines of a reply read
@@ -242,7 +274,6 @@ impl Transcripts {
 impl Transcript {
     fn read_new(&mut self, path: &Path, name: &str, out: &mut Harvest) -> std::io::Result<()> {
         let mut file = std::fs::File::open(path)?;
-        let watched = self.first_read;
         if !self.first_read {
             self.first_read = true;
             self.pos.read = self.counted;
@@ -255,15 +286,16 @@ impl Transcript {
             self.head = Some(Head::of(&mut file, self.len)?);
         }
         let recent = &mut self.recent;
-        let moved = self.pos.read_lines(&mut file, self.len, CHUNK, |line, _| {
+        self.pos.read_lines(&mut file, self.len, CHUNK, |line, _| {
             if let Ok(text) = std::str::from_utf8(line)
                 && text.contains(MARKER)
-                && let Some(u) = usage_of(text, recent)
+                && let Some((u, api)) = usage_of(text, recent)
             {
+                // A clock that ran ahead must not hold the answer for long.
+                out.latest.note(u.ts.min(now_ms()), api);
                 out.usage.push(u);
             }
         })?;
-        out.grew |= watched && moved;
         if self.pos.read > self.counted {
             self.counted = self.pos.read;
             out.cursors.push((name.to_string(), self.counted, self.head.map(|h| h.encode())));
@@ -281,6 +313,7 @@ struct Line {
     request_id: Option<String>,
     timestamp: Option<String>,
     is_sidechain: Option<bool>,
+    entrypoint: Option<String>,
     message: Option<Reply>,
 }
 
@@ -299,9 +332,9 @@ struct Usage {
     cache_creation_input_tokens: Option<u64>,
 }
 
-/// The request an `assistant` line tells of, unless an earlier line of the
-/// same reply told it already.
-fn usage_of(text: &str, recent: &mut VecDeque<String>) -> Option<UsageRecord> {
+/// The request an `assistant` line tells of and whether it went through an
+/// API, unless an earlier line of the same reply told it already.
+fn usage_of(text: &str, recent: &mut VecDeque<String>) -> Option<(UsageRecord, bool)> {
     let line: Line = serde_json::from_str(text).ok()?;
     let reply = line.message.filter(|_| line.kind == "assistant")?;
     // Claude Code's own notes in the conversation (an API error, an
@@ -317,7 +350,8 @@ fn usage_of(text: &str, recent: &mut VecDeque<String>) -> Option<UsageRecord> {
     }
     recent.push_back(request_id.clone());
     let n = |v: Option<u64>| v.unwrap_or(0);
-    Some(UsageRecord {
+    let api = line.entrypoint.as_deref() == Some(API_ENTRYPOINT);
+    let usage = UsageRecord {
         request_id,
         ts: line.timestamp.as_deref().and_then(parse_utc_ms).unwrap_or_else(now_ms),
         agent: agents::CLAUDE_CODE.to_string(),
@@ -329,7 +363,8 @@ fn usage_of(text: &str, recent: &mut VecDeque<String>) -> Option<UsageRecord> {
         output: n(u.output_tokens),
         cache_read: n(u.cache_read_input_tokens),
         cache_write: n(u.cache_creation_input_tokens),
-    })
+    };
+    Some((usage, api))
 }
 
 fn entries(dir: &Path) -> Vec<PathBuf> {
@@ -346,6 +381,14 @@ fn is_jsonl(p: &Path) -> bool {
 
 /// The windows Claude Code's plugin API names too, in its order.
 const KINDS: [&str; 4] = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"];
+
+/// What Claude Desktop's build for third-party models names itself in the
+/// transcripts. Nothing there tells an API key used in a terminal.
+const API_ENTRYPOINT: &str = "claude-desktop-3p";
+
+/// How long the account goes without a request, while an API gets some,
+/// before its limits stop being what counts.
+const ACCOUNT_RESTS_MS: i64 = 10 * 60_000;
 
 /// `/usage` without the user's settings, tools or MCP servers, and without
 /// keeping a session: it starts no plugin, and nothing of it is left behind.
@@ -385,7 +428,7 @@ impl Limits {
     }
 
     /// Files a reading fetched since the last pass; fetches one when it is
-    /// due. `active_at` is when Claude Code was last seen at work.
+    /// due. `active_at` is when Claude Code last used the account.
     pub fn pass(&mut self, hub: &Hub, active_at: Option<i64>) {
         if let Some((fetched, windows)) = self.read() {
             hub.note_rate_limits(agents::CLAUDE_CODE, "usage", fetched, &windows);
@@ -481,8 +524,8 @@ impl Limits {
     }
 }
 
-/// Whether to fetch the limits now: Claude Code was at work within `every`,
-/// and the reading held (the plugin's, or an earlier fetch) is older.
+/// Whether to fetch the limits now: Claude Code used the account within
+/// `every`, and the reading held (the plugin's, or an earlier fetch) is older.
 fn due(now: i64, every: Duration, active_at: Option<i64>, held_at: Option<i64>) -> bool {
     let every = every.as_millis() as i64;
     active_at.is_some_and(|at| now - at < every) && held_at.is_none_or(|at| now - at >= every)
@@ -611,19 +654,18 @@ mod tests {
         let u = &h.usage[0];
         assert_eq!((u.session_id.as_deref(), u.model.as_deref(), u.input, u.cache_read, u.cache_write), (Some("s1"), Some("claude-opus-5-5"), 2, 4_000, 300));
         assert_eq!(u.ts, 1_793_094_051_133);
-        // Read in a pass that saw the file first: no sign of work yet.
-        assert!(!h.grew);
+        assert_eq!(h.latest, Latest { account: Some(u.ts), api: None });
         let cursors: HashMap<String, (u64, Option<Head>)> =
             h.cursors.iter().map(|(n, o, head)| (n.clone(), (*o, head.as_deref().and_then(Head::decode)))).collect();
         assert!(cursors.contains_key("claude/-Users-me-proj/s1.jsonl"));
         assert!(cursors.contains_key("claude/-Users-me-proj/s1/subagents/agent-a1.jsonl"));
 
-        // The rest of the line: the reply is counted, and Claude Code is at work.
+        // The rest of the line: the reply is counted.
         append(&main, &last[60..]);
         let h = t.scan();
         assert_eq!(h.usage.iter().map(|u| u.request_id.as_str()).collect::<Vec<_>>(), vec!["req_3"]);
-        assert!(h.grew);
-        assert!(t.scan().usage.is_empty());
+        let h2 = t.scan();
+        assert!(h2.usage.is_empty() && h2.latest == Latest::default());
 
         // A later run reads on from the cursors: only what is new.
         let mut cursors = cursors;
@@ -641,6 +683,33 @@ mod tests {
         replaced.counted = Some(cursors);
         assert_eq!(replaced.scan().usage.iter().map(|u| u.request_id.as_str()).collect::<Vec<_>>(), vec!["req_5"]);
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn tells_requests_on_the_account_from_those_through_an_api() {
+        let line = |entrypoint: &str, request: &str| {
+            let mut v: Value = serde_json::from_str(&reply("s", request, "text", 1, false)).unwrap();
+            v["entrypoint"] = json!(entrypoint);
+            v.to_string()
+        };
+        let api = |entrypoint: &str| usage_of(&line(entrypoint, entrypoint), &mut VecDeque::new()).unwrap().1;
+        assert!(api("claude-desktop-3p"));
+        assert!(!api("claude-desktop") && !api("cli"));
+
+        let min = 60_000;
+        let mut l = Latest::default();
+        assert_eq!(l.on_api(), None);
+        l.note(100 * min, true);
+        assert_eq!(l.on_api(), Some(true));
+        // Both in use: the account's limits count
+        l.note(101 * min, false);
+        l.note(105 * min, true);
+        assert_eq!(l.on_api(), Some(false));
+        // ...until only the API has been for a while
+        l.note(112 * min, true);
+        assert_eq!(l.on_api(), Some(true));
+        l.note(113 * min, false);
+        assert_eq!(l.on_api(), Some(false));
     }
 
     #[test]

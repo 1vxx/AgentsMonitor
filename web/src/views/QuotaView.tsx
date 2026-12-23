@@ -42,7 +42,7 @@ export const QuotaView = ({ now }: { now: number }) => {
       .catch(e => setError(String(e)))
   }, [hours, latest])
 
-  const agents = useMemo(() => [...new Set([...quotas.keys(), ...samples.map(s => s.agent)])].sort(), [quotas, samples])
+  const agents = useMemo(() => [...new Set([...[...quotas.values()].filter(q => q.windows.length > 0 || q.api).map(q => q.agent), ...samples.map(s => s.agent)])].sort(), [quotas, samples])
   const to = now
   const from = now - hours * 3_600_000
 
@@ -69,9 +69,10 @@ export const QuotaView = ({ now }: { now: number }) => {
           <motion.section className="panel" key={agent} {...rise(i + 2)}>
             <div className="panel-head">
               <AgentBadge agent={agent} full />
-              {q && <span className="muted small">{t('qv.updated', { t: dateTime(q.updated_at) })}</span>}
+              {q && q.windows.length > 0 && <span className="muted small">{t('qv.updated', { t: dateTime(q.updated_at) })}</span>}
             </div>
-            {q && (
+            {q?.api && q.windows.length === 0 && <div className="footnote">{t('quota.api')}</div>}
+            {q && q.windows.length > 0 && (
               <div className="dials dials-wide">
                 {q.windows.map(w => (
                   <Dial key={w.kind} value={w.percent_used} label={windowLabel(w.kind)} detail={until(w.resets_at, now)} />

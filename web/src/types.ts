@@ -112,6 +112,8 @@ export interface Quota {
   agent: string
   windows: RateWindow[]
   updated_at: number
+  /** Used through an API and not with a subscription, whose windows are left out. */
+  api?: boolean
   source?: string
 }
 

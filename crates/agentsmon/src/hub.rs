@@ -22,7 +22,7 @@ use crate::janitor;
 use crate::reducer;
 use crate::store::{self, Op, Store};
 use crate::summary;
-use crate::util::{now_ms, project_name};
+use crate::util::{now_ms, parse_utc_ms, project_name};
 
 /// One message for WebSocket clients, serialized once.
 #[derive(Clone)]
@@ -151,6 +151,22 @@ fn wakes(event: &Event) -> bool {
 /// The session's finished turn, if the person has not seen it.
 fn unseen(s: &Session) -> Option<&LastTurn> {
     s.last_turn.as_ref().filter(|t| s.seen_at.is_none_or(|at| at < t.ended_at))
+}
+
+/// The window has reset since it was read, so what it says is over.
+fn is_over(w: &RateWindow, now: i64) -> bool {
+    w.resets_at.as_deref().and_then(parse_utc_ms).is_some_and(|at| at <= now)
+}
+
+/// A quota as clients get it. The daemon holds a subscription's windows while
+/// the agent is used through an API, to have them when it is back.
+fn shown(q: &Quota) -> Quota {
+    let mut q = q.clone();
+    if q.api {
+        // A gateway's own limit is the API's.
+        q.windows.retain(|w| w.kind == "spend_limit");
+    }
+    q
 }
 
 /// A running session at rest for longer than the live view keeps one.
@@ -311,7 +327,7 @@ impl Hub {
             .collect();
         seen_order.truncate(SEEN_MAX);
         let seen: HashSet<String> = seen_order.iter().map(|(_, id)| id.clone()).collect();
-        let summary = summary::build(sessions.values(), &quotas.values().cloned().collect::<Vec<_>>(), now);
+        let summary = summary::build(sessions.values(), &quotas.values().map(shown).collect::<Vec<_>>(), now);
         let (tx, _) = broadcast::channel(4096);
         Hub {
             state: Mutex::new(State {
@@ -534,21 +550,27 @@ impl Hub {
                 resets_at: w.resets_at.clone(),
             })
         };
+        // A window that had reset when it was read says nothing.
+        let windows: Vec<RateWindow> = windows.iter().filter(|w| !is_over(w, ts)).cloned().collect();
+        // One that has reset since, on its way here, only goes to the history.
+        let now = now_ms();
+        let current: Vec<RateWindow> = windows.iter().filter(|w| !is_over(w, now)).cloned().collect();
         let previous = st.quotas.get(agent);
         // A reading older than the one held (a replayed queue) only goes to the history.
         if previous.is_some_and(|q| ts < q.updated_at) {
-            for w in windows {
+            for w in &windows {
                 self.store.send(sample(w));
             }
-        } else if previous.is_none_or(|q| q.windows != windows) {
-            for w in windows {
+        } else if !windows.is_empty() && previous.is_none_or(|q| q.windows != current) {
+            for w in &windows {
                 let was = previous.and_then(|q| q.windows.iter().find(|p| p.kind == w.kind));
                 if was.is_none_or(|p| p.percent_used != w.percent_used || p.resets_at != w.resets_at) {
                     self.store.send(sample(w));
                 }
             }
-            let quota = Quota { agent: agent.to_string(), windows: windows.to_vec(), updated_at: ts, source: Some(source.to_string()) };
-            out.push(Msg::Quota { quota: &quota }.out());
+            let api = previous.is_some_and(|q| q.api);
+            let quota = Quota { agent: agent.to_string(), windows: current, updated_at: ts, api, source: Some(source.to_string()) };
+            out.push(Msg::Quota { quota: &shown(&quota) }.out());
             self.store.send(Op::Quota(quota.clone()));
             st.quotas.insert(agent.to_string(), quota);
         }
@@ -596,13 +618,34 @@ impl Hub {
         self.publish(out);
     }
 
+    /// Whether the agent is used through an API or with a subscription.
+    pub fn set_api(&self, agent: &str, api: bool) {
+        let now = now_ms();
+        let mut out = Vec::new();
+        let mut st = self.state.lock();
+        if st.quotas.get(agent).map_or(!api, |q| q.api == api) {
+            return;
+        }
+        // Nothing read yet: any reading is newer.
+        let quota = st
+            .quotas
+            .entry(agent.to_string())
+            .or_insert_with(|| Quota { agent: agent.to_string(), windows: Vec::new(), updated_at: 0, api, source: None });
+        quota.api = api;
+        out.push(Msg::Quota { quota: &shown(quota) }.out());
+        self.store.send(Op::Quota(quota.clone()));
+        self.refresh_summary(&mut st, now, &mut out);
+        drop(st);
+        self.publish(out);
+    }
+
     /// When the reading of the agent's rate limits held now was taken.
     pub fn quota_at(&self, agent: &str) -> Option<i64> {
         self.state.lock().quotas.get(agent).map(|q| q.updated_at)
     }
 
     fn refresh_summary(&self, st: &mut State, now: i64, out: &mut Vec<Outbound>) {
-        let quotas: Vec<Quota> = st.quotas.values().cloned().collect();
+        let quotas: Vec<Quota> = st.quotas.values().map(shown).collect();
         let next = summary::build(st.sessions.values(), &quotas, now);
         if !summary::same(&next, &st.summary) {
             out.push(Msg::Summary { summary: &next }.out());
@@ -675,8 +718,9 @@ impl Hub {
     }
 
     /// Marks silent sessions stale, ends the ones long gone (hidden ones
-    /// too), hides the ones idle too long, and forgets sessions that ended
-    /// long enough ago. Runs every few seconds.
+    /// too), hides the ones idle too long, forgets sessions that ended long
+    /// enough ago, and lets go of rate-limit windows that have reset. Runs
+    /// every few seconds.
     pub fn sweep(&self) {
         self.sweep_at(now_ms());
     }
@@ -732,6 +776,15 @@ impl Hub {
             st.sessions.remove(&key);
             st.heartbeats.remove(&key);
             out.push(Msg::SessionRemoved { key: &key }.out());
+        }
+
+        for q in st.quotas.values_mut() {
+            let held = q.windows.len();
+            q.windows.retain(|w| !is_over(w, now));
+            if q.windows.len() < held {
+                out.push(Msg::Quota { quota: &shown(q) }.out());
+                self.store.send(Op::Quota(q.clone()));
+            }
         }
 
         self.refresh_summary(&mut st, now, &mut out);
@@ -884,7 +937,7 @@ impl Hub {
     }
 
     pub fn quotas(&self) -> Vec<Quota> {
-        self.state.lock().quotas.values().cloned().collect()
+        self.state.lock().quotas.values().map(shown).collect()
     }
 
     pub fn summary(&self) -> Summary {
@@ -898,7 +951,7 @@ impl Hub {
         Snapshot {
             server: self.info.clone(),
             sessions,
-            quotas: st.quotas.values().cloned().collect(),
+            quotas: st.quotas.values().map(shown).collect(),
             summary: st.summary.clone(),
         }
     }
@@ -992,6 +1045,63 @@ mod tests {
         assert_eq!(q[0].windows[0].percent_used, 12.5);
         assert_eq!(hub.session("claude-code:s").unwrap().cost_usd, Some(1.5));
         assert_eq!(hub.summary().quotas[0].windows[0], ("five_hour".to_string(), 12.5));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_window_counts_until_it_resets() {
+        let (hub, dir) = hub("reset");
+        let now = now_ms();
+        let hour = 3_600_000;
+        let window = |kind: &str, pct: f64, resets: i64| RateWindow {
+            kind: kind.into(),
+            percent_used: pct,
+            resets_at: Some(crate::util::format_utc_ms(resets)),
+        };
+        let kinds = || hub.quotas().iter().flat_map(|q| q.windows.iter().map(|w| w.kind.clone())).collect::<Vec<_>>();
+        hub.note_rate_limits("claude-code", "usage", now, &[window("five_hour", 88.0, now + hour), window("seven_day", 5.0, now + 48 * hour)]);
+        hub.sweep_at(now + hour - 1);
+        assert_eq!(kinds(), ["five_hour", "seven_day"]);
+        hub.sweep_at(now + hour);
+        assert_eq!(kinds(), ["seven_day"]);
+        assert_eq!(hub.summary().quotas[0].windows, [("seven_day".to_string(), 5.0)]);
+
+        // Read before its reset and delivered after it: for the history only.
+        // Read after it, a window says nothing.
+        hub.note_rate_limits("codex", "late", now - 2 * hour, &[window("five_hour", 40.0, now - hour)]);
+        hub.note_rate_limits("codex", "over", now, &[window("five_hour", 41.0, now - hour)]);
+        assert_eq!(kinds(), ["seven_day"]);
+        assert!(hub.store().flush(std::time::Duration::from_secs(5)));
+        let mut kept: Vec<f64> = hub.store().read(|c| crate::store::quota_history(c, None, 0)).unwrap().iter().map(|s| s.percent_used).collect();
+        kept.sort_by(f64::total_cmp);
+        assert_eq!(kept, [5.0, 40.0, 88.0]);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_subscriptions_windows_are_left_out_while_an_api_is_used() {
+        let (hub, dir) = hub("api");
+        let now = now_ms();
+        let window = |kind: &str| RateWindow { kind: kind.into(), percent_used: 7.0, resets_at: None };
+        let shown = |hub: &Hub| hub.quotas().iter().map(|q| (q.api, q.windows.iter().map(|w| w.kind.clone()).collect::<Vec<_>>())).collect::<Vec<_>>();
+        // A subscription is what an agent has until told otherwise
+        hub.set_api("claude-code", false);
+        assert!(hub.quotas().is_empty());
+
+        hub.set_api("claude-code", true);
+        assert_eq!(shown(&hub), [(true, vec![])]);
+        // A reading of the account's does not bring its windows back, a
+        // gateway's own limit shows
+        hub.note_rate_limits("claude-code", "usage", now - 60_000, &[window("five_hour"), window("spend_limit")]);
+        assert_eq!(shown(&hub), [(true, vec!["spend_limit".to_string()])]);
+        assert_eq!(hub.summary().quotas[0].windows, [("spend_limit".to_string(), 7.0)]);
+
+        // Kept across a restart
+        assert!(hub.store().flush(std::time::Duration::from_secs(5)));
+        let again = Hub::new(Store::open(&dir.join("t.db")).unwrap(), LiveView::default(), Retention::default());
+        assert_eq!(shown(&again), [(true, vec!["spend_limit".to_string()])]);
+        again.set_api("claude-code", false);
+        assert_eq!(shown(&again), [(false, vec!["five_hour".to_string(), "spend_limit".to_string()])]);
         std::fs::remove_dir_all(dir).ok();
     }
 

@@ -127,6 +127,7 @@ export const zh: Record<Key, Message> = {
   'cover.offlineSub': '启动一个 Claude Code 会话，它会出现在这里',
   'quota.label': '额度',
   'quota.none': '暂无额度读数：订阅账号在会话收到第一条回复后上报 5 小时 / 7 天额度。',
+  'quota.api': '当前走 API，没有订阅额度。',
   'quota.nearLimit': '接近上限',
   'quota.high': '偏高',
   'stat.live': '活动会话',

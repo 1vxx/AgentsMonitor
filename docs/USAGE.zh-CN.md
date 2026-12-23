@@ -183,7 +183,7 @@ Claude Code 插件每 20 秒发送一次心跳：Claude Code 会话 65 秒没有
 
 无需设置。守护进程从 Agent 自己的文件里读取每次模型请求的 token 数，包括守护进程没在运行时发生的请求：
 
-- **Claude Code**：读取它的会话记录（`~/.claude/projects`，或 `$CLAUDE_CONFIG_DIR/projects`），主会话及其子 Agent 的每条回复都带有请求 ID 和 token 数。账户的 5 小时和每周限额来自 Claude Code 保存在 `~/.claude.json` 里的读数。Claude Code 只在执行 `/usage` 时才获取这个读数，所以当它在工作、而最新读数已超过 10 分钟时，守护进程会运行 `claude -p /usage`，这条命令不调用模型，也不保留会话。插件在每轮结束后都会上报更新的限额，装了插件，守护进程就不用自己获取。
+- **Claude Code**：读取它的会话记录（`~/.claude/projects`，或 `$CLAUDE_CONFIG_DIR/projects`），主会话及其子 Agent 的每条回复都带有请求 ID 和 token 数。账户的 5 小时和每周限额来自 Claude Code 保存在 `~/.claude.json` 里的读数。Claude Code 只在执行 `/usage` 时才获取这个读数，所以当它在工作、而最新读数已超过 10 分钟时，守护进程会运行 `claude -p /usage`，这条命令不调用模型，也不保留会话。插件在每轮结束后都会上报更新的限额，装了插件，守护进程就不用自己获取。Claude Desktop 的第三方模型版走 API，没有这些限额：只用它时，仪表盘会在限额的位置注明这一点，守护进程也不会去获取。
 - **Codex**：读取它的会话日志（`~/.codex/sessions`，或 `$CODEX_HOME/sessions`），其中也包含上下文占用和用量限制。
 
 ### 可选：会话记录漏掉的请求
