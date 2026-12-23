@@ -218,7 +218,7 @@ Claude Code 有些请求不会写进会话记录：上下文压缩，以及小�
 
 守护进程每 15 秒检查一次删除和归档，在启动时和之后每 10 分钟执行一次保留策略。守护进程页面可以手动执行一次清理，或一次性移除所有已结束的会话；token 总数永远不会减少。所有期限都可以在配置文件的 `[retention]` 下修改。
 
-归档状态读取自 Claude Desktop 自己的会话记录（`~/Library/Application Support/Claude/claude-code-sessions/`）。这个格式没有公开：守护进程只读取它，读不了时，归档的会话就只按保留期处理。Claude Code 的会话记录和 `~/.claude.json`，以及 Codex 的线程记录和会话日志，同样没有公开，处理方式相同。
+归档状态读取自 Claude Desktop 自己的会话记录（`~/Library/Application Support/Claude/claude-code-sessions/`，第三方模型版则在 `Claude-3p` 下的相同位置）。这个格式没有公开：守护进程只读取它，读不了时，归档的会话就只按保留期处理。Claude Code 的会话记录和 `~/.claude.json`，以及 Codex 的线程记录和会话日志，同样没有公开，处理方式相同。
 
 ## 安全与隐私
 

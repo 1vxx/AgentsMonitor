@@ -3,12 +3,13 @@
 //! deleted their transcript (Codex, its thread), has the store prune and fold
 //! the rest, and picks up the titles the agents give their sessions.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
 
+use crate::claude;
 use crate::codex::Threads;
 use crate::config::Retention;
 use crate::desktop::Desktop;
@@ -95,6 +96,8 @@ fn is_gone(path: &str) -> bool {
 pub struct Watch {
     /// Sessions whose transcript was there once.
     seen: HashSet<String>,
+    /// Where Claude Code keeps its transcripts.
+    projects: PathBuf,
     desktop: Desktop,
     /// Codex's own records of its threads.
     codex: Threads,
@@ -113,6 +116,7 @@ impl Default for Watch {
     fn default() -> Watch {
         Watch {
             seen: HashSet::new(),
+            projects: claude::home().join("projects"),
             desktop: Desktop::new(),
             codex: Threads::new(),
             vscode: VsCode::new(),
@@ -136,12 +140,27 @@ pub struct Quick {
 /// transcript is gone (or never was), a running one whose transcript was
 /// there and is gone; those are forgotten. Archived in Claude Desktop: taken
 /// out of the live view, kept in the history. The rest get the title their
-/// transcript gives them. Codex sessions follow their thread records the
+/// transcript gives them, which is looked for by the session's id where the
+/// plugin did not say where it is. Codex sessions follow their thread records the
 /// same way: gone from them is deleted, and the name is the title.
 pub fn quick_pass(hub: &Hub) -> Quick {
     let mut watch = hub.watch.lock();
-    let Watch { seen, desktop, codex, titles, .. } = &mut *watch;
-    let sessions = hub.presence();
+    let Watch { seen, projects, desktop, codex, titles, .. } = &mut *watch;
+    let mut sessions = hub.presence();
+    // Sessions of Claude Desktop's third-party build were seen to arrive without it.
+    let unplaced: Vec<String> = sessions
+        .iter()
+        .filter(|s| s.agent == agentsmon_protocol::agents::CLAUDE_CODE && s.transcript.is_none())
+        .map(|s| s.session_id.clone())
+        .collect();
+    let found: HashMap<String, PathBuf> = claude::find_transcripts(projects, &unplaced).into_iter().collect();
+    let mut placed = Vec::new();
+    for s in sessions.iter_mut().filter(|s| s.agent == agentsmon_protocol::agents::CLAUDE_CODE && s.transcript.is_none()) {
+        let Some(path) = found.get(&s.session_id) else { continue };
+        let path = path.to_string_lossy().into_owned();
+        placed.push((s.key.clone(), path.clone()));
+        s.transcript = Some(path);
+    }
     let mut gone = Vec::new();
     if hub.retention.follow_transcripts {
         for s in &sessions {
@@ -181,6 +200,7 @@ pub fn quick_pass(hub: &Hub) -> Quick {
     named.extend(followed.titles.iter().map(|(id, title)| (key(id), title.clone())));
     drop(watch);
 
+    hub.set_transcripts(&placed);
     hub.set_titles(&named);
     let quick = Quick { deleted: hub.forget_many(&gone), archived: hub.hide_many(&archived) };
     if quick != Quick::default() {
@@ -568,6 +588,42 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_transcript_of_a_session_that_did_not_say_where_it_is() {
+        let dir = std::env::temp_dir().join(format!("agentsmon-unplaced-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let projects = dir.join("projects");
+        std::fs::create_dir_all(projects.join("-work-a")).unwrap();
+        std::fs::create_dir_all(projects.join("-work-b")).unwrap();
+        let hub = Hub::new(crate::store::Store::open(&dir.join("t.db")).unwrap(), crate::config::LiveView::default(), Retention::default());
+        *hub.watch.lock() = Watch { projects: projects.clone(), desktop: Desktop::at(vec![]), ..Watch::default() };
+        let start = |agent: &str, sid: &str| {
+            serde_json::from_str::<agentsmon_protocol::Envelope>(&format!(r#"{{"agent":"{agent}","sid":"{sid}","type":"session.start"}}"#)).unwrap()
+        };
+        let title = "{\"type\":\"custom-title\",\"customTitle\":\"Found\"}\n";
+        std::fs::write(dir.join("outside.jsonl"), title).unwrap();
+        hub.ingest(vec![start("claude-code", "late"), start("claude-code", "../../outside"), start("other", "late")]);
+        let meta = |key: &str| hub.session(key).unwrap().meta;
+
+        // Not written yet: neither found nor taken for deleted
+        assert_eq!(quick_pass(&hub), Quick::default());
+        assert_eq!(meta("claude-code:late").transcript_path, None);
+
+        let path = projects.join("-work-b").join("late.jsonl");
+        std::fs::write(&path, title).unwrap();
+        assert_eq!(quick_pass(&hub), Quick::default());
+        let late = meta("claude-code:late");
+        assert_eq!((late.transcript_path.as_deref(), late.title.as_deref()), (path.to_str(), Some("Found")));
+        // An id that leads out of the folder, and another agent's, find nothing
+        assert_eq!(meta("claude-code:../../outside").transcript_path, None);
+        assert_eq!(meta("other:late").transcript_path, None);
+
+        // From then on its deletion is followed like any other's
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(quick_pass(&hub), Quick { deleted: 1, archived: 0 });
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn the_quick_pass_follows_deletions_and_archiving() {
         let dir = std::env::temp_dir().join(format!("agentsmon-quick-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -578,7 +634,7 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("local_x.json"), r#"{"cliSessionId":"archived","isArchived":true}"#).unwrap();
         std::fs::write(folder.join("archived-sessions.idx"), r#"{"v":1,"archived":["local_x"]}"#).unwrap();
-        *hub.watch.lock() = Watch { desktop: Desktop::at(dir.join("desktop")), ..Watch::default() };
+        *hub.watch.lock() = Watch { desktop: Desktop::at(vec![dir.join("desktop")]), ..Watch::default() };
 
         let file = |name: &str| dir.join(name).to_string_lossy().to_string();
         for name in ["ended.jsonl", "running.jsonl"] {

@@ -810,6 +810,24 @@ impl Hub {
         changed
     }
 
+    /// Gives sessions in memory the transcripts found for them; one that came
+    /// to know its own meanwhile keeps it.
+    pub fn set_transcripts(&self, found: &[(String, String)]) {
+        let mut st = self.state.lock();
+        let mut out = Vec::new();
+        for (key, path) in found {
+            let Some(s) = st.sessions.get_mut(key) else { continue };
+            if s.meta.transcript_path.is_some() {
+                continue;
+            }
+            s.meta.transcript_path = Some(path.clone());
+            out.push(Msg::Session { session: s }.out());
+            self.store.send(Op::Session(Box::new(s.clone())));
+        }
+        drop(st);
+        self.publish(out);
+    }
+
     /// What the janitor checks of each session in memory.
     pub fn presence(&self) -> Vec<Presence> {
         let st = self.state.lock();

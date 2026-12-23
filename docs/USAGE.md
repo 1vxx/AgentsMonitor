@@ -218,7 +218,7 @@ Removing a session never removes its token counts, and neither does Claude Code 
 
 The daemon checks for deletions and archiving every 15 s and applies retention at start and every 10 min. The Daemon view can run a pass on demand, or remove every ended session at once; token totals are never reduced. All periods can be changed under `[retention]` in the config file.
 
-Archive state is read from Claude Desktop's own session records (`~/Library/Application Support/Claude/claude-code-sessions/`). That format is not public: the daemon only reads it, and if it cannot, archived sessions simply follow the retention period. Claude Code's transcripts and `~/.claude.json`, and Codex's thread records and session logs, are not public either and are handled the same way.
+Archive state is read from Claude Desktop's own session records (`~/Library/Application Support/Claude/claude-code-sessions/`, and the same under `Claude-3p` for its build for third-party models). That format is not public: the daemon only reads it, and if it cannot, archived sessions simply follow the retention period. Claude Code's transcripts and `~/.claude.json`, and Codex's thread records and session logs, are not public either and are handled the same way.
 
 ## Security and privacy
 

@@ -55,6 +55,34 @@ pub fn home() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| user_home().join(".claude"))
 }
 
+/// The transcripts of the sessions `ids`, found by name under `projects`: one
+/// folder per project, `<session id>.jsonl` in it. For sessions whose plugin
+/// was not told the path.
+pub fn find_transcripts(projects: &Path, ids: &[String]) -> Vec<(String, PathBuf)> {
+    // An id is a file name here, so nothing that could lead elsewhere.
+    let mut left: Vec<&String> =
+        ids.iter().filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).collect();
+    let mut found = Vec::new();
+    if left.is_empty() {
+        return found;
+    }
+    let Ok(folders) = std::fs::read_dir(projects) else { return found };
+    for folder in folders.filter_map(Result::ok) {
+        left.retain(|id| {
+            let path = folder.path().join(format!("{id}.jsonl"));
+            let there = path.is_file();
+            if there {
+                found.push((id.to_string(), path));
+            }
+            !there
+        });
+        if left.is_empty() {
+            break;
+        }
+    }
+    found
+}
+
 /// Its global config: in `CLAUDE_CONFIG_DIR`, else `~/.claude.json`.
 fn config_file() -> PathBuf {
     match std::env::var_os("CLAUDE_CONFIG_DIR") {

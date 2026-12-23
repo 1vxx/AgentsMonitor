@@ -4,7 +4,8 @@
 //! Claude Desktop keeps one record per session under
 //! `~/Library/Application Support/Claude/claude-code-sessions/<account>/<org>/`:
 //! `local_<id>.json`, whose `cliSessionId` is the Claude Code session id, and
-//! `archived-sessions.idx`, the archived ones' local ids. Neither is a public
+//! `archived-sessions.idx`, the archived ones' local ids. Its build for
+//! third-party models keeps the same under `Claude-3p`. Neither is a public
 //! format: everything here is read-only and best effort, and anything that
 //! does not read as expected is ignored.
 
@@ -29,7 +30,7 @@ struct Record {
 }
 
 pub struct Desktop {
-    root: PathBuf,
+    roots: Vec<PathBuf>,
     /// Per account/org folder: the index's mtime when read, and what it listed.
     indexes: HashMap<PathBuf, (SystemTime, Vec<String>)>,
     /// Local id to Claude Code session id, read once per session while an
@@ -40,11 +41,12 @@ pub struct Desktop {
 impl Desktop {
     pub fn new() -> Desktop {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-        Desktop::at(home.join("Library/Application Support/Claude/claude-code-sessions"))
+        let support = home.join("Library/Application Support");
+        Desktop::at(["Claude", "Claude-3p"].iter().map(|app| support.join(app).join("claude-code-sessions")).collect())
     }
 
-    pub fn at(root: PathBuf) -> Desktop {
-        Desktop { root, indexes: HashMap::new(), cli_ids: HashMap::new() }
+    pub fn at(roots: Vec<PathBuf>) -> Desktop {
+        Desktop { roots, indexes: HashMap::new(), cli_ids: HashMap::new() }
     }
 
     fn folders(&self) -> Vec<PathBuf> {
@@ -53,7 +55,7 @@ impl Desktop {
                 .map(|it| it.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.is_dir()).collect())
                 .unwrap_or_default()
         };
-        dirs(&self.root).iter().flat_map(|account| dirs(account)).collect()
+        self.roots.iter().flat_map(|root| dirs(root)).flat_map(|account| dirs(&account)).collect()
     }
 
     /// Claude Code session ids of the sessions archived in Claude Desktop.
@@ -102,7 +104,8 @@ mod tests {
     fn reads_archived_sessions_and_follows_the_index() {
         let root = std::env::temp_dir().join(format!("agentsmon-desktop-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let folder = root.join("account").join("org");
+        let (app, other) = (root.join("Claude"), root.join("Claude-3p"));
+        let folder = app.join("account").join("org");
         std::fs::create_dir_all(&folder).unwrap();
         let record = |local: &str, cli: &str| {
             std::fs::write(folder.join(format!("{local}.json")), format!(r#"{{"sessionId":"{local}","cliSessionId":"{cli}","isArchived":true}}"#)).unwrap()
@@ -112,7 +115,7 @@ mod tests {
         std::fs::write(folder.join("local_junk.json"), "not json").unwrap();
         std::fs::write(folder.join(INDEX), r#"{"v":1,"archived":["local_a","local_junk","local_missing"]}"#).unwrap();
 
-        let mut d = Desktop::at(root.clone());
+        let mut d = Desktop::at(vec![app, other.clone()]);
         assert_eq!(d.archived(), HashSet::from(["cli-a".to_string()]));
 
         // Archiving another one rewrites the index.
@@ -126,7 +129,14 @@ mod tests {
         kept.sort();
         assert_eq!(kept, ["local_a", "local_b"]);
 
-        assert!(Desktop::at(root.join("nowhere")).archived().is_empty());
+        // The other build's records count as well.
+        let folder = other.join("account").join("org");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("local_c.json"), r#"{"cliSessionId":"cli-c"}"#).unwrap();
+        std::fs::write(folder.join(INDEX), r#"{"v":1,"archived":["local_c"]}"#).unwrap();
+        assert_eq!(d.archived(), ["cli-a", "cli-b", "cli-c"].map(String::from).into());
+
+        assert!(Desktop::at(vec![root.join("nowhere")]).archived().is_empty());
         std::fs::remove_dir_all(&root).ok();
     }
 }
