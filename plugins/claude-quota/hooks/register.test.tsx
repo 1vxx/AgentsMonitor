@@ -32,12 +32,16 @@ const SLOTS = JSON.stringify({
   data: { items: ['alpha', 'beta'].map(id => ({ id: `vm-${id}`, platform: 'anthropic', account_tier: 'max' })) },
 })
 
-const engine = (on: On, store: Record<string, unknown> = {}, isPlaced = true) => {
+const engine = (on: On, store: Record<string, unknown> = {}, isPlaced = true, entrypoint = 'claude-desktop-3p') => {
   const open = new Set<string>()
-  const seen = { fetches: 0, asked: [] as { url: string; init?: unknown }[], toasts: [] as string[], opened: [] as unknown[], reply: { status: 200, text: answer(20) } }
+  const seen = { fetches: 0, commands: 0, asked: [] as { url: string; init?: unknown }[], toasts: [] as string[], opened: [] as unknown[], reply: { status: 200, text: answer(20) } }
   const clock = mock.clock(on, { now: NOW })
   mock.store(on, store)
-  on('command.register', () => ({ value: { command: 'quota' } }))
+  mock.env(on, { CLAUDE_CODE_ENTRYPOINT: entrypoint })
+  on('command.register', () => {
+    seen.commands += 1
+    return { value: { command: 'quota' } }
+  })
   on('session.surfaces', () => ({ value: ['desktop'] }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('ui.open', (_$, e) => {
@@ -161,6 +165,18 @@ test('warns once when a limit is nearly used up, naming the freest account', CON
   await clock.advance(60_000)
   expect(seen.toasts).toEqual(['alpha@example.com has 4% of its 5h limit left; beta@example.com has the most room'])
 })
+
+for (const entrypoint of ['claude-desktop', 'cli']) {
+  test(`stays out of a session that isn't Desktop through an API: ${entrypoint}`, CONNECTED, async ($, on) => {
+    const { seen, clock } = engine(on, {}, true, entrypoint)
+    await $.session.start(START)
+    await clock.advance(120_000)
+    const ui = await $.ui.mount({ ...footer, surface: 'desktop' })
+    expect(await ui.find({ key: 'open' })).toBeUndefined()
+    await ui.unmount()
+    expect(seen).toMatchObject({ commands: 0, asked: [], toasts: [], opened: [] })
+  })
+}
 
 test('a session nothing draws never asks the server', CONNECTED, async ($, on) => {
   const { seen, clock } = engine(on)

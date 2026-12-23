@@ -1,6 +1,8 @@
-# agentsmon-quota for Claude Code
+# agentsmon-quota for Claude Desktop
 
-Shows the five-hour and seven-day limits of several Claude accounts in a pane beside the chat, in Claude Desktop and in the terminal. It only displays: it reads them from your VM2API server, and doesn't switch accounts.
+Shows the five-hour and seven-day limits of several Claude accounts in a pane beside the chat, for Claude Desktop working through an API. It only displays: it reads them from your VM2API server, and doesn't switch accounts.
+
+In any other session, with a Claude subscription or in a terminal, the plugin stays out of sight: no button, no command, and no request to the server.
 
 It is separate from the [agentsmon plugin](../claude-code/README.md), which reports sessions to the daemon. Each works without the other, and this one doesn't need the daemon.
 
@@ -14,9 +16,9 @@ claude plugin marketplace add /path/to/AgentsMonitor
 claude plugin install agentsmon-quota@agentsmon
 ```
 
-In every Claude Desktop session started afterwards, a small button under the message box shows what is left of both limits, such as `5h 80% 7d 37%`. A number turns yellow with 20% left and red with 5%. With several accounts it is the one with the most room, by name. Click it to open the pane.
+In every Claude Desktop session through an API started afterwards, a small button under the message box shows what is left of both limits, such as `5h 80% 7d 37%`. A number turns yellow with 20% left and red with 5%. With several accounts it is the one with the most room, by name. Click it to open the pane.
 
-The commands work in a terminal as well:
+There are commands too:
 
 | Command | Opens |
 | --- | --- |
@@ -45,7 +47,7 @@ plugins/claude-quota/connect.sh
 
 Then restart Claude Desktop. Sessions started afterwards use the server.
 
-Claude Desktop and the terminal keep separate options: Desktop reads them under `agentsmon-quota@inline`, the terminal under `agentsmon-quota@agentsmon`. The script sets both.
+Claude Desktop reads the options under `agentsmon-quota@inline`, which is where the script saves them. `/plugin` in a terminal sets another copy, which Desktop doesn't read.
 
 The Master Key can manage the whole server. Claude Code keeps it in its secure storage, not in the settings file. The plugin sends it only to the address you set, follows no redirect with it, and neither stores nor shows it. Use an `https` address unless the server is on this machine: over `http`, others on the network can read the key.
 

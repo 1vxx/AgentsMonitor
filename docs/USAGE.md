@@ -49,13 +49,13 @@ To try it without installing, load it for one session with `claude --plugin-dir 
 
 ### Account limits plugin (optional)
 
-`agentsmon-quota` shows the five-hour and seven-day limits of several Claude accounts in a pane beside the chat. It reads them from your VM2API server and works without the daemon:
+`agentsmon-quota` shows the five-hour and seven-day limits of several Claude accounts in a pane beside the chat, for Claude Desktop working through an API. It reads them from your VM2API server and works without the daemon:
 
 ```bash
 claude plugin install agentsmon-quota@agentsmon
 ```
 
-In Claude Desktop sessions started afterwards, a small button under the message box shows what is left of the five-hour and seven-day limits; click it, or type `/quota`, to open the pane. Until you set a server it says that none is set. The [plugin's page](../plugins/claude-quota/README.md#connect-your-server) says how to connect yours.
+In Claude Desktop sessions through an API started afterwards, a small button under the message box shows what is left of the five-hour and seven-day limits, for the account with the most room; click it, or type `/quota`, to open the pane. Until you set a server it says that none is set. The [plugin's page](../plugins/claude-quota/README.md#connect-your-server) says how to connect yours. With a Claude subscription, or in a terminal, the plugin stays out of sight.
 
 ### Codex plugin
 
@@ -156,7 +156,7 @@ The Claude Code plugin's options are set in `/plugin`:
 | `detail` | `preview` | `preview` sends the start of prompts and answers and what each tool works on; `none` sends statuses and numbers only |
 | `socket` | `$AGENTSMON_SOCKET` or `~/.agentsmon/agentsmon.sock` | The daemon's Unix socket |
 
-The options of the account limits plugin, `agentsmon-quota`:
+The options of the account limits plugin, `agentsmon-quota`, are set with its [`connect.sh`](../plugins/claude-quota/README.md#connect-your-server):
 
 | Option | Default | Meaning |
 | --- | --- | --- |

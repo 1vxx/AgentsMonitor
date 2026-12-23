@@ -1,11 +1,10 @@
 #!/bin/bash
-# Asks for the VM2API address and Master Key and saves them for Claude Desktop and the terminal.
+# Asks for the VM2API address and Master Key and saves them for Claude Desktop.
 # The key is neither shown nor passed as an argument, where other programs could see it.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 
 desktop() { claude --plugin-dir "$here" plugin configure agentsmon-quota@inline "$@"; }
-terminal() { claude plugin configure agentsmon-quota@agentsmon "$@"; }
 
 read -rp "VM2API address, such as https://vm2api.example.com: " url
 url="${url//[[:space:]]/}"
@@ -27,7 +26,6 @@ case "$key" in sk-vm-*) echo "That is an sk-vm key, which can't read limits. Use
 values() { printf %s "$key" | jq -Rs --arg url "$url" '{url: $url, key: .}'; }
 values | desktop --values-stdin >/dev/null
 desktop --json | jq -e '.configured | index("url") and index("key")' >/dev/null ||
-  { echo "Claude Desktop's copy wasn't saved." >&2; exit 1; }
+  { echo "The options weren't saved." >&2; exit 1; }
 echo "Saved for Claude Desktop."
-if values | terminal --values-stdin >/dev/null 2>&1; then echo "Saved for the terminal."; else echo "Not saved for the terminal: the plugin isn't installed there."; fi
 echo "Now quit Claude Desktop fully, open it again and send a message."

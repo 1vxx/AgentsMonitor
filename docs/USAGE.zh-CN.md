@@ -49,13 +49,13 @@ echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 
 ### 多账号额度插件（可选）
 
-`agentsmon-quota` 在聊天旁边的面板里显示多个 Claude 账号的 5 小时和 7 天额度。数据来自你的 VM2API 服务，不依赖守护进程：
+`agentsmon-quota` 在聊天旁边的面板里显示多个 Claude 账号的 5 小时和 7 天额度，供通过 API 使用的 Claude Desktop 使用。数据来自你的 VM2API 服务，不依赖守护进程：
 
 ```bash
 claude plugin install agentsmon-quota@agentsmon
 ```
 
-在之后新开的 Claude Desktop 会话里，输入框下方会有一个小按钮，同时显示 5 小时和 7 天的剩余额度；点它或输入 `/quota` 就能打开面板。没有设置服务地址时会提示尚未设置。连接方法见[插件说明](../plugins/claude-quota/README.md#connect-your-server)（英文）。
+在之后新开的、走 API 的 Claude Desktop 会话里，输入框下方会有一个小按钮，显示剩余最多的账号的 5 小时和 7 天剩余额度；点它或输入 `/quota` 就能打开面板。没有设置服务地址时会提示尚未设置。连接方法见[插件说明](../plugins/claude-quota/README.md#connect-your-server)（英文）。使用 Claude 订阅时，或者在终端里，插件不会出现。
 
 ### Codex 插件
 
@@ -156,7 +156,7 @@ Claude Code 插件的选项在 `/plugin` 里设置：
 | `detail` | `preview` | `preview` 会发送提示和回答的开头，以及每个工具处理的对象；`none` 只发送状态和数字 |
 | `socket` | `$AGENTSMON_SOCKET` 或 `~/.agentsmon/agentsmon.sock` | 守护进程的 Unix socket |
 
-多账号额度插件 `agentsmon-quota` 的选项：
+多账号额度插件 `agentsmon-quota` 的选项，用它的 [`connect.sh`](../plugins/claude-quota/README.md#connect-your-server) 设置：
 
 | 选项 | 默认值 | 含义 |
 | --- | --- | --- |

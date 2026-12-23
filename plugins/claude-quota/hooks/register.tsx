@@ -21,6 +21,9 @@ const view = atom(VIEW, empty, { shape: 'view-3' })
 
 let isTicking = false
 
+// Claude Desktop marks the sessions it runs through an API with this. In any other the plugin stays out of sight and asks nothing
+const isApi = async ($: EngineInterface) => (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) === 'claude-desktop-3p'
+
 const sync = async ($: EngineInterface, source: Source, isForced: boolean) => {
   const snapshot = await refresh($, source, isForced)
   await $.state.set(VIEW, { shape: 'view-3', value: { snapshot, now: await $.clock.now() } })
@@ -50,17 +53,19 @@ export const register: Register = (on, options) => {
   }
 
   on('session.start', async ($, e, next) => {
+    if (!(await isApi($))) return next(e)
     await $.command.register({ name: 'quota', description: words.about })
     if (e.surface !== null) begin($, source)
     return next(e)
   })
 
-  on('session.attach', ($, e, next) => {
-    begin($, source)
+  on('session.attach', async ($, e, next) => {
+    if (await isApi($)) begin($, source)
     return next(e)
   })
 
-  on('command.run', { command: 'quota' }, async ($, e) => {
+  on('command.run', { command: 'quota' }, async ($, e, next) => {
+    if (!(await isApi($))) return next(e)
     begin($, source)
     const { isPlaced } = await show($, e.args.trim() === 'mini')
     return { text: isPlaced ? words.opened : words.unseated, isTextDisplayOnly: true }
@@ -68,7 +73,7 @@ export const register: Register = (on, options) => {
 
   // The one place in the desktop app's own controls that takes a plugin's button
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
-    if (e.surface !== 'desktop') return next(e)
+    if (e.surface !== 'desktop' || !(await isApi($))) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
     return (
       <Box gap="xs">
