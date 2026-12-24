@@ -1,7 +1,7 @@
 import type { Color, Elements, RenderElement } from 'claude-code'
 
 import type { QuotaAccount, QuotaWindow } from '../../types'
-import { isCurrent, isOver, leftOf, levelOf, tightest } from '../quota.ts'
+import { isCurrent, isOver, leftOf, levelOf, tightest, untilReset } from '../quota.ts'
 import type { Level } from '../quota.ts'
 import { words } from '../words.ts'
 import { dial } from './dial.ts'
@@ -62,6 +62,12 @@ export const card = ({ Box, isTerminal }: Kit, children: RenderElement): RenderE
     </Box>
   )
 
+/** When it resets; one that has, and is unused since, has no time to give. */
+const resetOf = (window: QuotaWindow, now: number): string => {
+  const left = untilReset(window, now)
+  return left !== null ? words.resetIn(left) : window.resetsAt === null ? words.resetUnknown : words.unused
+}
+
 /** One limit: its name, how much is used, a bar, and what is left until when. */
 export const limit = (
   kit: Kit,
@@ -90,11 +96,7 @@ export const limit = (
       {text}
     </Text>
   )
-  const reset = isPast
-    ? words.isReset
-    : window.resetsAt === null
-      ? words.resetUnknown
-      : words.resetIn(window.resetsAt - now)
+  const reset = isPast ? words.isReset : resetOf(window, now)
   return (
     <Box flexDirection="column" gap={isTerminal ? 0 : isLarge ? 'sm' : 'xs'}>
       {isLarge ? (
@@ -127,7 +129,7 @@ export const limit = (
 const notesOf = (window: QuotaWindow, now: number): string[] => {
   if (isOver(window, now)) return [words.isReset]
   const known = isCurrent(window, now) ? words.left(leftOf(window.percent)) : words.unknown
-  return window.resetsAt === null ? [known] : [known, words.resetIn(window.resetsAt - now)]
+  return window.resetsAt === null ? [known] : [known, resetOf(window, now)]
 }
 
 const altOf = (window: QuotaWindow, known: number | undefined): string =>

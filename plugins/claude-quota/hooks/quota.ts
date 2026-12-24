@@ -14,9 +14,17 @@ export const leftOf = (percent: number): number => 100 - Math.floor(percent)
 /** A window whose use is known. */
 export type KnownWindow = QuotaWindow & { percent: number }
 
-/** A window past its reset says nothing about now: it is not "0% used" until read again. */
-export const isOver = (window: QuotaWindow, now: number): boolean =>
-  window.resetsAt !== null && window.resetsAt <= now
+const isPastReset = (window: QuotaWindow, now: number): boolean => window.resetsAt !== null && window.resetsAt <= now
+
+/**
+ * What was used before a reset says nothing about now. A 0 does: the server has seen the reset,
+ * and keeps the old time until the account is used again.
+ */
+export const isOver = (window: QuotaWindow, now: number): boolean => window.percent !== 0 && isPastReset(window, now)
+
+/** How long until it resets, or null when that isn't known or has passed. */
+export const untilReset = (window: QuotaWindow, now: number): number | null =>
+  window.resetsAt === null || isPastReset(window, now) ? null : window.resetsAt - now
 
 export const isCurrent = (window: QuotaWindow, now: number): window is KnownWindow =>
   window.percent !== null && !isOver(window, now)

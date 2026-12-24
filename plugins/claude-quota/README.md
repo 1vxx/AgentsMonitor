@@ -61,7 +61,7 @@ Two `GET` requests, written against VM2API v2.0.253:
 | `/api/panel/vms` | Leaving out accounts of other platforms, and the plan (`Pro`, `Max`, or `Ultra` for Max 20x) |
 
 - An account is named by its email, else its slot, else its account id. Slots that share an email are told apart by slot.
-- A number the server doesn't have is shown as **Unknown**, never as 0%. A limit past its reset shows a dash until new numbers arrive.
+- A number the server doesn't have is shown as **Unknown**, never as 0%. A limit past its reset shows a dash until new numbers arrive; once the server says 0% it is shown as unused.
 - An account whose slot isn't in the list is kept, since nothing says it belongs to another platform.
 
 A server with another format needs a change in one file, [`hooks/source.ts`](hooks/source.ts).

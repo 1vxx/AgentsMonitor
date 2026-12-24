@@ -213,6 +213,29 @@ test('the button under the message box has what is left of both limits and opens
   await ui.unmount()
 })
 
+test('a limit unused since its reset is all there, though its reset time has passed', CONNECTED, async ($, on) => {
+  const { seen, clock } = engine(on)
+  const late = { reset_5h: '2026-01-10T07:00:00Z', utilization_7d: 0.07, reset_7d: '2026-01-12T00:00:00Z' }
+  const reply = (five: number) => ({ status: 200, text: JSON.stringify({ ok: true, data: { accounts: [{ ...row('alpha', five), ...late }] } }) })
+  seen.reply = reply(0)
+  await $.session.start(START)
+  await clock.settle()
+  const button = await $.ui.mount({ ...footer, surface: 'desktop' })
+  expect((await button.find({ key: 'open' }))?.text).toBe(`5h 100%${GAP}7d 93%`)
+  await button.unmount()
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await $.ui.mount({ ...pane('dock'), surface })
+    for (const text of [/^100% left$/, /^Unused since reset$/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
+    await ui.unmount()
+  }
+  // What was used before the reset still says nothing
+  seen.reply = reply(42)
+  await clock.advance(60_000)
+  const after = await $.ui.mount({ ...footer, surface: 'desktop' })
+  expect((await after.find({ key: 'open' }))?.text).toBe(`5h –${GAP}7d 93%`)
+  await after.unmount()
+})
+
 test('the button says when reading fails, before and after the first numbers', CONNECTED, async ($, on) => {
   const { seen, clock } = engine(on)
   seen.reply = { status: 500, text: '' }

@@ -1,6 +1,6 @@
 {
   "name": "agentsmon-quota",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Shows the five-hour and seven-day limits of several Claude accounts in a pane beside the chat",
   "author": { "name": "1v" },
   "license": "MIT",
